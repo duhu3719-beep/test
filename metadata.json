@@ -1,0 +1,6 @@
+{
+  "name": "La Boîte à Jeux",
+  "description": "Plateforme multijoueur temps réel de mini-jeux d'ambiance entre amis : Le Faux Artiste, Le Spectre et Méga Bourse.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
