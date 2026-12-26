@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Crown, Download, Trophy, X } from 'lucide-react';
 import type { RoomPublicState } from '../../shared/types';
 
@@ -110,9 +110,25 @@ export function PodiumShareModal({
     window.setTimeout(() => setDownloaded(false), 2500);
   };
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-md rounded-3xl border border-white/15 bg-[#141729] p-5 text-white shadow-2xl">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Carte Podium et MVP"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="w-full max-w-md max-h-[88dvh] overflow-y-auto rounded-3xl border border-white/15 bg-[#141729] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] text-white shadow-2xl">
         <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/10">
           <div className="flex items-center gap-2">
             <Trophy className="h-5 w-5 text-amber-400" />
@@ -188,6 +204,7 @@ export function PodiumShareModal({
                     <button
                       key={p.id}
                       type="button"
+                      aria-pressed={myMvpChoice === p.id}
                       onClick={() => onVoteMvp(p.id)}
                       className={`rounded-xl border px-2.5 py-2 text-xs font-bold transition truncate ${
                         myMvpChoice === p.id

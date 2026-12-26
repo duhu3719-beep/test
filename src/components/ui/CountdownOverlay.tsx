@@ -34,6 +34,9 @@ function preloadGameChunk(gameId: GameId): void {
     case 'choc-des-mots':
       import('../games/ChocDesMotsGame').catch(() => undefined);
       break;
+    case 'loup-garou':
+      import('../games/LoupGarouGame').catch(() => undefined);
+      break;
   }
 }
 

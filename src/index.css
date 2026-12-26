@@ -23,6 +23,7 @@
     font-family: var(--font-sans);
     overflow-x: clip;
     overscroll-behavior-y: none;
+    scroll-padding-top: 4rem;
     -webkit-tap-highlight-color: transparent;
     -webkit-text-size-adjust: 100%;
   }
@@ -42,6 +43,11 @@
   button:disabled,
   [role="button"][aria-disabled="true"] {
     cursor: not-allowed;
+  }
+
+  :focus-visible {
+    outline: 2px solid #F5B841;
+    outline-offset: 2px;
   }
 
   /* Prevent iOS Safari auto-zoom when focusing inputs on mobile */
@@ -71,6 +77,14 @@
 
 .pb-safe {
   padding-bottom: env(safe-area-inset-bottom);
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 .touch-draw {
@@ -118,6 +132,17 @@ input[type="range"].spectre-slider::-moz-range-thumb {
   border: 4px solid #0E101E;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
   cursor: grab;
+}
+
+input[type="range"].spectre-slider:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+input[type="range"].spectre-slider:disabled::-webkit-slider-thumb {
+  cursor: not-allowed;
+}
+input[type="range"].spectre-slider:disabled::-moz-range-thumb {
+  cursor: not-allowed;
 }
 
 /* Subtle tabletop grain overlay */
@@ -463,7 +488,14 @@ input[type="range"].spectre-slider::-moz-range-thumb {
   .animate-urgency-vignette,
   .mission-bar-hot,
   .animate-ink-wobble,
-  .animate-gold-sparkle {
+  .animate-gold-sparkle,
+  .animate-reaction-float,
+  .animate-combo-burst,
+  .animate-perfect-flash,
+  .animate-confetti-fall,
+  .animate-season-fall,
+  .animate-eq-glow,
+  .animate-game-title-float {
     animation: none;
   }
 }
@@ -565,15 +597,37 @@ html[data-theme="sunset"] .bg-tabletop {
     radial-gradient(circle at 80% 88%, rgba(244, 63, 94, 0.18), transparent 42%);
 }
 
-/* Accessibilité & ergonomie mobile (#51, #55, #116) */
+/* Accessibilité & ergonomie mobile */
 html.large-text-mode {
-  font-size: 112%;
+  font-size: 108%;
 }
 html.colorblind-mode {
-  filter: contrast(1.06) saturate(1.1);
+  filter: contrast(1.08) saturate(1.12);
+}
+html.dyslexia-mode body {
+  letter-spacing: 0.03em;
+  word-spacing: 0.08em;
+  line-height: 1.55;
 }
 html.one-hand-mode main > * {
-  padding-top: 2rem;
+  padding-top: 1.25rem;
+}
+html.modal-open,
+html.modal-open body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+@media (max-height: 460px) and (orientation: landscape) {
+  .app-header-bar {
+    height: 2.75rem;
+  }
+}
+
+.touch-fast {
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 @keyframes seasonFall {
@@ -593,4 +647,61 @@ html.one-hand-mode main > * {
 .animate-eq-glow {
   animation: eqPulse 0.65s ease-in-out infinite;
 }
+
+/* Split-lobby arcade polish utilities */
+@keyframes ctaSheen {
+  0% {
+    transform: translateX(-140%) skewX(-18deg);
+  }
+  55%, 100% {
+    transform: translateX(260%) skewX(-18deg);
+  }
+}
+
+.cta-sheen {
+  position: relative;
+  overflow: hidden;
+}
+.cta-sheen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 42%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.36), transparent);
+  transform: translateX(-140%) skewX(-18deg);
+  animation: ctaSheen 3.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  pointer-events: none;
+}
+
+.arcade-dot-grid {
+  background-image: radial-gradient(rgba(148, 163, 184, 0.16) 1px, transparent 1px);
+  background-size: 12px 12px;
+}
+
+.lobby-panel {
+  background: linear-gradient(180deg, rgba(24, 29, 52, 0.92) 0%, rgba(16, 20, 38, 0.92) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 8px 24px -12px rgba(0, 0, 0, 0.65);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cta-sheen::after {
+    animation: none;
+    display: none;
+  }
+}
+
+@keyframes gameTitleFloat {
+  0%, 100% {
+    transform: translateY(-4px);
+  }
+  50% {
+    transform: translateY(4px);
+  }
+}
+
+.animate-game-title-float {
+  animation: gameTitleFloat 2.8s ease-in-out infinite;
+}
+
 

@@ -83,13 +83,16 @@ export function StationMeetingModal({
   }, [chatOpen, chatCount]);
 
   useEffect(() => {
-    if (!chatOpen) return;
+    if (!chatOpen && !historyOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setChatOpen(false);
+      if (e.key === 'Escape') {
+        if (chatOpen) setChatOpen(false);
+        else if (historyOpen) setHistoryOpen(false);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [chatOpen]);
+  }, [chatOpen, historyOpen]);
 
   if (!m) return null;
 
@@ -133,8 +136,13 @@ export function StationMeetingModal({
   const skipVotes = getVoterOrbs('skip');
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-[#070A16]/94">
-      <div className="w-full max-w-5xl max-h-[96dvh] rounded-2xl sm:rounded-3xl bg-[#171B30] border-2 border-[#2C3354] p-3 sm:p-5 shadow-2xl flex flex-col gap-2.5 sm:gap-3.5 overflow-hidden">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Réunion d’urgence"
+      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-[#070A16]/94"
+    >
+      <div className="w-full max-w-5xl max-h-[96dvh] rounded-2xl sm:rounded-3xl bg-[#171B30] border-2 border-[#2C3354] p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:p-5 shadow-2xl flex flex-col gap-2.5 sm:gap-3.5 overflow-hidden">
         {/* Compact Meeting Header (great on landscape mobile!) */}
         <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#2C3354] shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -177,6 +185,7 @@ export function StationMeetingModal({
             {state.meetingHistory && state.meetingHistory.length > 0 && (
               <button
                 type="button"
+                aria-expanded={historyOpen}
                 onClick={() => setHistoryOpen((prev) => !prev)}
                 aria-label="Historique des votes"
                 title="Historique des votes"
@@ -242,6 +251,7 @@ export function StationMeetingModal({
                 <button
                   key={p.id}
                   type="button"
+                  aria-pressed={myPick}
                   disabled={!canClick}
                   onClick={() => canClick && onVote(p.id)}
                   className={`relative min-h-[60px] rounded-xl sm:rounded-2xl p-2.5 sm:p-3 border-2 flex flex-col justify-center gap-1 text-left transition ${
@@ -401,6 +411,7 @@ export function StationMeetingModal({
             {isVote && me?.alive && (
               <button
                 type="button"
+                aria-pressed={m.myVote === 'skip'}
                 disabled={Boolean(m.myVote)}
                 onClick={() => onVote('skip')}
                 className={`w-full min-h-[48px] rounded-xl border-2 font-extrabold text-sm transition shrink-0 ${
@@ -418,6 +429,9 @@ export function StationMeetingModal({
       {/* Large Closable Chat Overlay */}
       {chatOpen && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={me?.alive ? 'Discussion en direct' : 'Canal fantômes'}
           className="fixed inset-0 z-[60] flex items-center justify-center p-2.5 sm:p-5 bg-[#070A16]/88"
           onClick={() => setChatOpen(false)}
         >

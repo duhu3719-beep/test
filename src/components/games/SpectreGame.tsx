@@ -6,6 +6,7 @@ import { soundFx } from '../../lib/sound';
 import { TimerBar } from '../ui/TimerBar';
 import { PlayerAvatar } from '../ui/PlayerAvatar';
 import { PhaseBanner } from '../ui/PhaseBanner';
+import { GameActionDock } from '../ui/GameActionDock';
 
 interface SpectreGameProps {
   game: SpectrePublicState;
@@ -368,6 +369,23 @@ export function SpectreGame({
     return () => el.removeEventListener('wheel', onWheel);
   }, [game.phase, isVoyant]);
 
+  useEffect(() => {
+    if (game.phase !== 'guessing' || isVoyant) return;
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        selectGuess(draftGuessRef.current - 1);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        selectGuess(draftGuessRef.current + 1);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [game.phase, isVoyant, selectGuess]);
+
   const handleTextClue = async (e: FormEvent) => {
     e.preventDefault();
     setClueError(null);
@@ -555,6 +573,7 @@ export function SpectreGame({
                   <button
                     key={val}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => selectGuess(val)}
                     className={`min-h-[42px] sm:min-h-[40px] rounded-xl font-mono tabular-nums text-sm font-bold transition-all active:scale-95 ${
                       active
@@ -641,38 +660,34 @@ export function SpectreGame({
 
       {/* Pinned Bottom Action Dock (PC & Mobile) */}
       {game.phase === 'guessing' && !isVoyant && (
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-[#2C3354] bg-[#0E101E]/95 px-4 pt-2.5 pb-[calc(0.65rem+env(safe-area-inset-bottom))] backdrop-blur-md">
-          <div className="max-w-4xl mx-auto">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={handleConfirmGuess}
-              className="w-full min-h-[48px] rounded-xl bg-[#FF6B57] hover:bg-[#FF8270] text-[#0E101E] font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 transition-colors"
-            >
-              <Check className="w-5 h-5" />
-              {game.myGuess === draftGuess
-                ? `Validé (${draftGuess}/10)`
-                : game.myGuess !== null
-                  ? `Mettre à jour (${draftGuess}/10)`
-                  : `Valider ${draftGuess}/10`}
-            </button>
-          </div>
-        </div>
+        <GameActionDock maxWidth="4xl">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={handleConfirmGuess}
+            className="w-full min-h-[48px] rounded-xl bg-[#FF6B57] hover:bg-[#FF8270] text-[#0E101E] font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 transition-colors"
+          >
+            <Check className="w-5 h-5" />
+            {game.myGuess === draftGuess
+              ? `Validé (${draftGuess}/10)`
+              : game.myGuess !== null
+                ? `Mettre à jour (${draftGuess}/10)`
+                : `Valider ${draftGuess}/10`}
+          </button>
+        </GameActionDock>
       )}
 
       {game.phase === 'round_result' && isHost && (
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-[#2C3354] bg-[#0E101E]/95 px-4 pt-2.5 pb-[calc(0.65rem+env(safe-area-inset-bottom))] backdrop-blur-md">
-          <div className="max-w-4xl mx-auto">
-            <button
-              type="button"
-              onClick={onNextRound}
-              className="w-full min-h-[48px] rounded-xl bg-[#FF6B57] hover:bg-[#FF8270] text-[#0E101E] font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 transition-colors"
-            >
-              {game.round >= game.totalRounds ? 'Voir le podium final' : 'Manche suivante'}
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
+        <GameActionDock maxWidth="4xl">
+          <button
+            type="button"
+            onClick={onNextRound}
+            className="w-full min-h-[48px] rounded-xl bg-[#FF6B57] hover:bg-[#FF8270] text-[#0E101E] font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 transition-colors"
+          >
+            {game.round >= game.totalRounds ? 'Voir le podium final' : 'Manche suivante'}
+            <ArrowRight className="w-4 h-4" />
+          </button>
+        </GameActionDock>
       )}
     </div>
   );

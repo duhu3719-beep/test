@@ -4,6 +4,7 @@ import type { RoomPublicState, ThermoQuizPublicState } from '../../shared/types'
 import { TimerBar } from '../ui/TimerBar';
 import { QuizSceneArt } from './QuizSceneArt';
 import { SkipResultButton } from '../ui/SkipResultButton';
+import { GameActionDock } from '../ui/GameActionDock';
 import { soundFx } from '../../lib/sound';
 import { useKeyboardShortcuts } from '../../lib/useKeyboardShortcuts';
 import { loadDraft, saveDraft } from '../../lib/draftStore';
@@ -92,16 +93,17 @@ export function ThermoQuizGame({
 
   const tempColor =
     ratio < 0.25 ? '#38BDF8' : ratio < 0.5 ? '#34D399' : ratio < 0.78 ? '#F5B841' : '#FF6B57';
+  const ticks = [1, 0.75, 0.5, 0.25, 0].map((t) => Math.round(min + (max - min) * t));
 
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-2.5 px-3 pb-24 pt-2 sm:px-4">
+    <div className="mx-auto w-full max-w-4xl space-y-2 px-3 pb-16 pt-1.5 sm:px-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="font-display text-sm font-bold text-white">
+          <span className="font-display text-xs sm:text-sm font-bold text-white">
             Thermo-Quiz · Manche {game.round}/{game.totalRounds}
           </span>
           {game.isDoubleRound && (
-            <span className="rounded-md bg-amber-400/20 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider text-amber-300">
+            <span className="rounded-md bg-amber-400/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-300">
               Points ×2
             </span>
           )}
@@ -116,18 +118,19 @@ export function ThermoQuizGame({
         durationMs={game.phaseDurationMs}
         serverOffsetMs={serverOffsetMs}
         label={isResult ? 'Manche suivante dans' : 'Choisis ta température'}
+        suppressUrgencyVignette={isResult}
       />
 
-      <div className="grid gap-3 md:grid-cols-[1fr_290px]">
+      <div className="grid gap-2.5 md:grid-cols-[1fr_280px]">
         {/* Scene card */}
-        <div className="flex flex-col gap-2.5 rounded-2xl border border-[#2C3354] bg-[#171B30] p-3">
+        <div className="flex flex-col gap-2 rounded-2xl border border-[#2C3354] bg-[#171B30] p-2.5">
           <div className="relative">
-            <QuizSceneArt sceneKey={game.sceneKey} className="h-44 sm:h-52 w-full" />
-            <div className="absolute bottom-2.5 left-2.5 right-2.5 rounded-xl border border-white/10 bg-[#0E101E]/85 px-3 py-2 backdrop-blur-sm">
-              <p className="font-display text-base sm:text-lg font-bold text-white leading-snug">
+            <QuizSceneArt sceneKey={game.sceneKey} className="h-36 sm:h-48 w-full" />
+            <div className="absolute bottom-2 left-2 right-2 rounded-xl border border-white/10 bg-[#0E101E]/85 px-2.5 py-1.5 backdrop-blur-sm">
+              <p className="font-display text-sm sm:text-base font-bold text-white leading-snug">
                 {game.prompt}
               </p>
-              <p className="text-xs text-slate-300">{game.hint}</p>
+              <p className="text-[11px] sm:text-xs text-slate-300 line-clamp-1">{game.hint}</p>
             </div>
           </div>
 
@@ -193,26 +196,26 @@ export function ThermoQuizGame({
         {/* Interactive Thermometer Control */}
         <div
           ref={wheelRef}
-          className="flex flex-col items-center justify-between gap-3 rounded-2xl border border-[#2C3354] bg-[#171B30] p-4"
+          className="flex flex-col items-center justify-between gap-2 rounded-2xl border border-[#2C3354] bg-[#171B30] p-3"
         >
           <div className="flex w-full items-center justify-between">
-            <span className="flex items-center gap-1 text-xs font-bold text-sky-300">
-              <Snowflake className="h-3.5 w-3.5" /> -10°
+            <span className="flex items-center gap-1 text-xs font-bold text-sky-300 tabular-nums">
+              <Snowflake className="h-3.5 w-3.5" /> {min}°
             </span>
             <span
-              className="font-display text-3xl sm:text-4xl font-extrabold tabular-nums transition-colors"
+              className="font-display text-2xl sm:text-3xl font-extrabold tabular-nums transition-colors"
               style={{ color: tempColor }}
             >
               {isResult && game.targetTemp !== null ? `${game.targetTemp} °C` : `${temp} °C`}
             </span>
-            <span className="flex items-center gap-1 text-xs font-bold text-[#FF6B57]">
-              300° <Flame className="h-3.5 w-3.5" />
+            <span className="flex items-center gap-1 text-xs font-bold text-[#FF6B57] tabular-nums">
+              {max}° <Flame className="h-3.5 w-3.5" />
             </span>
           </div>
 
           {/* Visual thermometer tube */}
-          <div className="relative flex w-full items-center justify-center gap-5 py-1">
-            <div className="relative h-40 w-10 rounded-full border-2 border-[#2C3354] bg-[#0E101E] p-1 overflow-hidden">
+          <div className="relative flex w-full items-center justify-center gap-4">
+            <div className="relative h-28 sm:h-36 w-9 rounded-full border-2 border-[#2C3354] bg-[#0E101E] p-1 overflow-hidden">
               <div
                 className="absolute bottom-1 left-1 right-1 rounded-full transition-all duration-100"
                 style={{
@@ -221,12 +224,10 @@ export function ThermoQuizGame({
                 }}
               />
             </div>
-            <div className="flex flex-col justify-between h-40 text-[11px] font-mono text-slate-400 tabular-nums">
-              <span>300 °C</span>
-              <span>220 °C</span>
-              <span>150 °C</span>
-              <span>70 °C</span>
-              <span>-10 °C</span>
+            <div className="flex flex-col justify-between h-28 sm:h-36 text-[11px] font-mono text-slate-400 tabular-nums">
+              {ticks.map((t) => (
+                <span key={t}>{t} °C</span>
+              ))}
             </div>
           </div>
 
@@ -260,41 +261,38 @@ export function ThermoQuizGame({
         </div>
       </div>
 
-      {/* Pinned bottom action dock */}
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-[#2C3354] bg-[#0E101E]/95 px-4 py-2.5 pb-[calc(0.65rem+env(safe-area-inset-bottom))] backdrop-blur-md">
-        <div className="mx-auto flex max-w-4xl items-center justify-between gap-2">
-          {!isResult ? (
-            <>
-              <div className="text-sm font-bold text-white tabular-nums">
-                Ton choix : <span style={{ color: tempColor }}>{temp} °C</span>
-              </div>
+      <GameActionDock maxWidth="4xl">
+        {!isResult ? (
+          <>
+            <div className="text-xs sm:text-sm font-bold text-white tabular-nums truncate">
+              Ton choix : <span style={{ color: tempColor }}>{temp} °C</span>
+            </div>
+            <button
+              type="button"
+              disabled={submitted}
+              onClick={handleSubmit}
+              className="shrink-0 inline-flex items-center gap-2 rounded-xl bg-[#FF6B57] px-4 sm:px-5 py-2 text-sm font-extrabold text-[#0E101E] hover:bg-[#FF8270] disabled:bg-[#34D399] disabled:text-[#0E101E]"
+            >
+              <Check className="h-4 w-4" />
+              {submitted ? 'Validé !' : 'Valider'}
+            </button>
+          </>
+        ) : (
+          <>
+            <SkipResultButton room={room} onVoteSkip={onVoteSkip} compact />
+            {isHost && (
               <button
                 type="button"
-                disabled={submitted}
-                onClick={handleSubmit}
-                className="inline-flex items-center gap-2 rounded-xl bg-[#FF6B57] px-5 py-2.5 text-sm font-extrabold text-[#0E101E] hover:bg-[#FF8270] disabled:bg-[#34D399] disabled:text-[#0E101E]"
+                onClick={onNextRound}
+                className="shrink-0 inline-flex items-center gap-2 rounded-xl bg-[#F5B841] px-4 sm:px-5 py-2 text-sm font-extrabold text-[#0E101E] hover:brightness-110"
               >
-                <Check className="h-4 w-4" />
-                {submitted ? 'Validé !' : 'Valider'}
+                <span>{game.round >= game.totalRounds ? 'Podium' : 'Manche suivante'}</span>
+                <ArrowRight className="h-4 w-4" />
               </button>
-            </>
-          ) : (
-            <>
-              <SkipResultButton room={room} onVoteSkip={onVoteSkip} compact />
-              {isHost && (
-                <button
-                  type="button"
-                  onClick={onNextRound}
-                  className="inline-flex items-center gap-2 rounded-xl bg-[#F5B841] px-5 py-2.5 text-sm font-extrabold text-[#0E101E] hover:brightness-110"
-                >
-                  <span>{game.round >= game.totalRounds ? 'Podium' : 'Manche suivante'}</span>
-                  <ArrowRight className="h-4 w-4" />
-                </button>
-              )}
-            </>
-          )}
-        </div>
-      </div>
+            )}
+          </>
+        )}
+      </GameActionDock>
     </div>
   );
 }

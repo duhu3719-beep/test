@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { motion } from 'framer-motion';
-import { Crown, LogOut, QrCode, Trophy, Tv, Users } from 'lucide-react';
+import { Crown, LogOut, Maximize2, Minimize2, QrCode, Trophy, Tv, Users } from 'lucide-react';
 import type { ChatBubbleEvent, RoomPublicState, StrokePoint } from '../shared/types';
 import { GAME_CATALOG } from '../shared/constants';
 import { getSocket } from '../lib/socket';
+import { loadPrefs, savePrefs } from '../lib/preferences';
 import { PlayerAvatar } from './ui/PlayerAvatar';
 import { TimerBar } from './ui/TimerBar';
 import { PodiumView } from './ui/PodiumView';
 import { QrCodeModal } from './ui/QrCodeModal';
 import { QuizSceneArt } from './games/QuizSceneArt';
-import { WorldMapSvg } from './games/WorldMapSvg';
 
 interface TvScreenProps {
   room: RoomPublicState;
@@ -23,11 +23,41 @@ export function TvScreen({ room, serverOffsetMs, chatBubbles, onExitTv }: TvScre
   const [qrUrl, setQrUrl] = useState<string | null>(null);
   const [qrModalOpen, setQrModalOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [tvZoom, setTvZoom] = useState<number>(() => loadPrefs().tvZoom || 1);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const staticCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const previewRef = useRef<{ color: string; points: StrokePoint[] } | null>(null);
   const rafRef = useRef<number | null>(null);
   const staticKeyRef = useRef<string>('');
+
+  useEffect(() => {
+    const onFs = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', onFs);
+    let wakeLock: { release?: () => Promise<void> } | null = null;
+    const nav = navigator as unknown as { wakeLock?: { request: (type: 'screen') => Promise<{ release?: () => Promise<void> }> } };
+    if (nav.wakeLock?.request) {
+      nav.wakeLock.request('screen').then((l) => { wakeLock = l; }).catch(() => {});
+    }
+    return () => {
+      document.removeEventListener('fullscreenchange', onFs);
+      wakeLock?.release?.().catch(() => {});
+    };
+  }, []);
+
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) {
+      document.exitFullscreen?.().catch(() => {});
+    } else {
+      document.documentElement.requestFullscreen?.().catch(() => {});
+    }
+  };
+
+  const cycleTvZoom = () => {
+    const next = tvZoom === 1 ? 1.08 : tvZoom > 1 ? 0.92 : 1;
+    setTvZoom(next);
+    savePrefs({ tvZoom: next });
+  };
 
   const inviteUrl = `${window.location.origin}/?room=${room.code}`;
   const activeMeta = GAME_CATALOG.find((g) => g.id === (room.activeGame?.gameId || room.settings.selectedGame));
@@ -185,15 +215,18 @@ export function TvScreen({ room, serverOffsetMs, chatBubbles, onExitTv }: TvScre
   const getPlayer = (id: string | null) => room.players.find((p) => p.id === id);
 
   return (
-    <div className="min-h-dvh bg-tabletop text-white flex flex-col px-6 py-5 gap-6">
+    <div
+      className="h-dvh overflow-hidden bg-tabletop text-white flex flex-col px-4 sm:px-6 py-3 gap-3"
+      style={{ fontSize: `${Math.round(tvZoom * 100)}%` }}
+    >
       {/* TV Top Bar */}
-      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[#2C3354]/80 pb-4">
-        <div className="flex items-center gap-4">
-          <div className="inline-flex items-center gap-2 rounded-xl bg-[#F5B841]/15 border border-[#F5B841]/40 px-3.5 py-2 text-[#F5B841] font-extrabold text-sm">
+      <header className="shrink-0 flex flex-wrap items-center justify-between gap-3 border-b border-[#2C3354]/80 pb-2.5">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="inline-flex items-center gap-2 rounded-xl bg-[#F5B841]/15 border border-[#F5B841]/40 px-3 py-1.5 text-[#F5B841] font-extrabold text-xs sm:text-sm shrink-0">
             <Tv className="h-4 w-4" />
             ÉCRAN TV
           </div>
-          <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight">
+          <h1 className="font-display text-xl sm:text-2xl font-extrabold tracking-tight truncate">
             {room.settings.partyTitle || 'JEUX1THEODORE'}
           </h1>
           {room.tournament?.active && (
@@ -225,8 +258,27 @@ export function TvScreen({ room, serverOffsetMs, chatBubbles, onExitTv }: TvScre
 
           <button
             type="button"
+            onClick={cycleTvZoom}
+            title="Ajuster la taille d’affichage TV"
+            className="min-h-[44px] px-3 rounded-xl bg-[#202540] hover:bg-[#2A3154] border border-[#2C3354] text-xs font-mono font-bold text-slate-200 transition"
+          >
+            {Math.round(tvZoom * 100)}%
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleFullscreen}
+            aria-label={isFullscreen ? 'Quitter le plein écran' : 'Plein écran'}
+            title={isFullscreen ? 'Quitter le plein écran' : 'Plein écran'}
+            className="min-h-[44px] min-w-[44px] rounded-xl bg-[#202540] hover:bg-[#2A3154] border border-[#2C3354] text-slate-200 inline-flex items-center justify-center transition"
+          >
+            {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+          </button>
+
+          <button
+            type="button"
             onClick={onExitTv}
-            className="min-h-[48px] px-4 rounded-xl bg-[#202540] hover:bg-[#2A3154] border border-[#2C3354] text-sm font-semibold text-slate-200 flex items-center gap-2 transition"
+            className="min-h-[44px] px-4 rounded-xl bg-[#202540] hover:bg-[#2A3154] border border-[#2C3354] text-sm font-semibold text-slate-200 flex items-center gap-2 transition"
           >
             <LogOut className="h-4 w-4" />
             Quitter TV
@@ -236,12 +288,12 @@ export function TvScreen({ room, serverOffsetMs, chatBubbles, onExitTv }: TvScre
 
       {/* LOBBY TV VIEW */}
       {room.status === 'lobby' && (
-        <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center max-w-7xl mx-auto w-full">
-          <div className="lg:col-span-5 flex flex-col items-center text-center gap-5 rounded-3xl bg-[#171B30] border border-[#2C3354] p-8 shadow-2xl">
-            <p className="text-sm font-bold uppercase tracking-widest text-[#F5B841]">
+        <div className="flex-1 min-h-0 overflow-hidden grid grid-cols-1 lg:grid-cols-12 gap-5 items-center max-w-7xl mx-auto w-full">
+          <div className="lg:col-span-5 flex flex-col items-center text-center gap-4 rounded-3xl bg-[#171B30] border border-[#2C3354] p-6 shadow-2xl">
+            <p className="text-xs sm:text-sm font-bold uppercase tracking-widest text-[#F5B841]">
               Scannez pour rejoindre la partie
             </p>
-            <div className="rounded-3xl bg-white p-4 shadow-xl w-64 h-64 sm:w-72 sm:h-72 flex items-center justify-center">
+            <div className="rounded-3xl bg-white p-3 shadow-xl w-52 h-52 sm:w-64 sm:h-64 flex items-center justify-center">
               {qrUrl ? (
                 <img src={qrUrl} alt={`QR code ${room.code}`} className="w-full h-full object-contain" />
               ) : (
@@ -314,7 +366,7 @@ export function TvScreen({ room, serverOffsetMs, chatBubbles, onExitTv }: TvScre
 
       {/* GAME OVER / PODIUM TV VIEW */}
       {room.status === 'game_over' && (
-        <div className="flex-1 flex items-center justify-center">
+        <div className="flex-1 min-h-0 overflow-y-auto flex items-center justify-center">
           <PodiumView
             players={room.players}
             lastGameId={room.lastGameId}
@@ -329,9 +381,9 @@ export function TvScreen({ room, serverOffsetMs, chatBubbles, onExitTv }: TvScre
 
       {/* ACTIVE GAME TV VIEW */}
       {room.status === 'playing' && room.activeGame && (
-        <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-6 max-w-7xl mx-auto w-full items-start">
+        <div className="flex-1 min-h-0 overflow-hidden grid grid-cols-1 lg:grid-cols-12 gap-4 max-w-7xl mx-auto w-full items-stretch">
           {/* Main Big Stage */}
-          <div className="lg:col-span-9 rounded-3xl bg-[#171B30] border border-[#2C3354] p-6 sm:p-8 space-y-6 shadow-2xl min-h-[420px] flex flex-col justify-center">
+          <div className="lg:col-span-9 min-h-0 overflow-y-auto rounded-3xl bg-[#171B30] border border-[#2C3354] p-4 sm:p-6 space-y-4 shadow-2xl flex flex-col justify-center">
             {room.activeGame.phaseEndsAt && room.activeGame.phaseDurationMs > 0 && (
               <TimerBar
                 endsAt={room.activeGame.phaseEndsAt}
@@ -414,26 +466,34 @@ export function TvScreen({ room, serverOffsetMs, chatBubbles, onExitTv }: TvScre
                 <p className="text-sm uppercase tracking-widest text-[#38BDF8] font-bold">
                   Qui de nous ? · Manche {room.activeGame.round}/{room.activeGame.totalRounds}
                 </p>
-                <h2 className="font-display text-4xl sm:text-5xl font-extrabold leading-tight max-w-3xl mx-auto">
-                  {room.activeGame.prompt}
-                </h2>
-                {room.activeGame.phase === 'voting' ? (
-                  <p className="text-xl text-slate-300">
-                    {room.activeGame.votedIds.length} / {room.players.filter((p) => p.connected).length} ont voté…
-                  </p>
+                {room.activeGame.phase === 'choosing' ? (
+                  <h2 className="font-display text-4xl sm:text-5xl font-extrabold leading-tight max-w-3xl mx-auto">
+                    {getPlayer(room.activeGame.chooserId)?.name || 'Un joueur'} choisit le thème…
+                  </h2>
                 ) : (
-                  <div className="flex flex-wrap justify-center gap-4">
-                    {room.activeGame.winnerIds.map((id) => {
-                      const wp = getPlayer(id);
-                      if (!wp) return null;
-                      return (
-                        <div key={id} className="flex items-center gap-3 rounded-2xl bg-[#38BDF8]/15 border border-[#38BDF8]/50 px-5 py-3">
-                          <PlayerAvatar avatar={wp.avatar} photoUrl={wp.photoUrl} frame={wp.avatarFrame} photoFilter={wp.photoFilter} isLeader={wp.isLeader} color={wp.color} size="lg" />
-                          <span className="font-display text-3xl font-extrabold">{wp.name}</span>
-                        </div>
-                      );
-                    })}
-                  </div>
+                  <>
+                    <h2 className="font-display text-4xl sm:text-5xl font-extrabold leading-tight max-w-3xl mx-auto">
+                      {room.activeGame.prompt}
+                    </h2>
+                    {room.activeGame.phase === 'voting' ? (
+                      <p className="text-xl text-slate-300">
+                        {room.activeGame.votedIds.length} / {room.players.filter((p) => p.connected).length} ont voté…
+                      </p>
+                    ) : (
+                      <div className="flex flex-wrap justify-center gap-4">
+                        {room.activeGame.winnerIds.map((id) => {
+                          const wp = getPlayer(id);
+                          if (!wp) return null;
+                          return (
+                            <div key={id} className="flex items-center gap-3 rounded-2xl bg-[#38BDF8]/15 border border-[#38BDF8]/50 px-5 py-3">
+                              <PlayerAvatar avatar={wp.avatar} photoUrl={wp.photoUrl} frame={wp.avatarFrame} photoFilter={wp.photoFilter} isLeader={wp.isLeader} color={wp.color} size="lg" />
+                              <span className="font-display text-3xl font-extrabold">{wp.name}</span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
             )}
@@ -537,37 +597,78 @@ export function TvScreen({ room, serverOffsetMs, chatBubbles, onExitTv }: TvScre
               </div>
             )}
 
-            {room.activeGame.gameId === 'mega-bourse' && (
-              <div className="text-center space-y-5 py-6">
-                <p className="text-sm uppercase tracking-widest text-[#34D399] font-bold">
-                  Méga Bourse · Manche {room.activeGame.round}/{room.activeGame.totalRounds}
-                </p>
-                {room.activeGame.theme && (
-                  <h2 className="font-display text-3xl sm:text-4xl font-extrabold">
-                    {room.activeGame.theme}
-                  </h2>
-                )}
-                {room.activeGame.phase === 'building' ? (
-                  <p className="text-2xl text-slate-300">
-                    {room.activeGame.lockedIds.length} / {room.players.filter((p) => p.connected).length} bourses prêtes…
+            {room.activeGame.gameId === 'mega-bourse' && (() => {
+              const g = room.activeGame;
+              const current = g.pouches[g.spotlightIndex];
+              const currentItem = current?.items[0];
+              return (
+                <div className="text-center space-y-5 py-6">
+                  <p className="text-sm uppercase tracking-widest text-[#34D399] font-bold">
+                    Méga Bourse · Manche {g.round}/{g.totalRounds}
                   </p>
-                ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 text-left">
-                    {room.activeGame.pouches.map((pouch) => (
-                      <div key={pouch.aliasId} className="rounded-2xl bg-[#0E101E] border border-[#2C3354] p-4 space-y-2">
-                        <p className="text-xs font-bold uppercase text-[#34D399]">{pouch.label}</p>
-                        <p className="font-display text-lg font-extrabold text-white">{pouch.title}</p>
-                        <ul className="space-y-1 text-sm text-slate-300">
-                          {pouch.items.map((it) => (
-                            <li key={it.id} className="truncate">• {it.stickerEmoji ? `${it.stickerEmoji} ` : ''}{it.text}</li>
-                          ))}
-                        </ul>
+                  {g.theme && (
+                    <h2 className="font-display text-3xl sm:text-4xl font-extrabold">
+                      {g.theme}
+                    </h2>
+                  )}
+                  {g.phase === 'building' ? (
+                    <p className="text-2xl text-slate-300">
+                      {g.lockedIds.length} / {room.players.filter((p) => p.connected).length} propositions prêtes…
+                    </p>
+                  ) : g.phase === 'voting' && current && currentItem ? (
+                    <div className="max-w-2xl mx-auto space-y-4">
+                      <p className="text-sm font-mono text-[#F5B841] font-bold">
+                        Création {g.spotlightIndex + 1}/{g.pouches.length} · {g.currentRatingsCount}/{g.currentEligibleVoters} votes
+                      </p>
+                      <div className="rounded-3xl bg-[#0E101E] border border-[#2C3354] p-6 sm:p-8 flex items-center justify-center min-h-[260px]">
+                        {currentItem.kind === 'image' && currentItem.imageUrl ? (
+                          <img
+                            src={currentItem.imageUrl}
+                            alt=""
+                            referrerPolicy="no-referrer"
+                            className="max-h-80 w-full object-contain rounded-2xl"
+                          />
+                        ) : (
+                          <p className="font-display text-3xl sm:text-5xl font-extrabold text-white leading-tight">
+                            {currentItem.text || '—'}
+                          </p>
+                        )}
                       </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
+                      <p className="text-lg font-semibold text-slate-300">
+                        Votez sur vos téléphones : Cool · Meh · Nul
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 text-left">
+                      {[...g.pouches]
+                        .sort((a, b) => (b.pointsEarned ?? 0) - (a.pointsEarned ?? 0))
+                        .map((pouch) => {
+                          const owner = room.players.find((pl) => pl.id === pouch.ownerId);
+                          const it = pouch.items[0];
+                          return (
+                            <div
+                              key={pouch.aliasId}
+                              className={`rounded-2xl bg-[#0E101E] border p-4 space-y-2 ${
+                                pouch.isWinner ? 'border-[#F5B841]' : 'border-[#2C3354]'
+                              }`}
+                            >
+                              <p className="text-xs font-bold text-[#F5B841]">
+                                {owner?.name || pouch.label}{pouch.isWinner ? ' 👑' : ''}
+                              </p>
+                              <p className="font-display text-base font-extrabold text-white truncate">
+                                {it?.kind === 'image' ? 'Image proposée' : it?.text || '—'}
+                              </p>
+                              <p className="text-xs font-mono text-slate-300">
+                                {pouch.coolCount ?? 0} Cool · {pouch.mehCount ?? 0} Meh · {pouch.nulCount ?? 0} Nul → +{pouch.pointsEarned ?? 0} pts
+                              </p>
+                            </div>
+                          );
+                        })}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
             {room.activeGame.gameId === 'thermo-quiz' && (() => {
               const g = room.activeGame;
               const vals = g.guesses ? Object.values(g.guesses) : [];
@@ -642,101 +743,57 @@ export function TvScreen({ room, serverOffsetMs, chatBubbles, onExitTv }: TvScre
               );
             })()}
 
-            {room.activeGame.gameId === 'chrono-frise' && (() => {
+            {room.activeGame.gameId === 'loup-garou' && (() => {
               const g = room.activeGame;
-              const vals = g.guesses ? Object.values(g.guesses) : [];
-              const avg = vals.length > 0 ? vals.reduce((s, v) => s + v, 0) / vals.length : null;
+              const isNight = g.phase === 'night' || g.phase === 'night_witch';
+              const aliveCount = g.players.filter((p) => p.alive).length;
               return (
-                <div className="space-y-5 text-center">
-                  <p className="text-sm uppercase tracking-widest text-[#38BDF8] font-bold">
-                    Chrono-Frise · Manche {g.round}/{g.totalRounds}
-                    {g.isDoubleRound ? ' · POINTS ×2' : ''}
-                  </p>
-                  <h2 className="font-display text-3xl sm:text-4xl font-extrabold max-w-3xl mx-auto">
-                    {g.eventTitle}
-                  </h2>
-                  <div className="max-w-lg mx-auto">
-                    <QuizSceneArt sceneKey={g.sceneKey} className="h-44 sm:h-52 w-full rounded-2xl border border-[#2C3354]" />
-                  </div>
-                  {g.phase === 'guessing' ? (
-                    <p className="text-xl text-slate-300 font-semibold">
-                      {g.submittedIds.length} / {connectedCount} années placées…
-                    </p>
-                  ) : (
-                    <div className="space-y-2">
-                      <p className="font-display text-5xl font-extrabold text-[#34D399] tabular-nums">
-                        {g.targetYear}
-                      </p>
-                      {avg !== null && (
-                        <p className="text-lg text-slate-300">
-                          Moyenne du groupe : <strong className="font-mono text-[#F5B841]">{Math.round(avg)}</strong>
-                        </p>
-                      )}
-                      {g.fact && <p className="text-sm text-slate-300 max-w-2xl mx-auto">{g.fact}</p>}
-                    </div>
-                  )}
-                </div>
-              );
-            })()}
-
-            {room.activeGame.gameId === 'ou-carte' && (() => {
-              const g = room.activeGame;
-              return (
-                <div className="space-y-4 text-center">
-                  <p className="text-sm uppercase tracking-widest text-[#34D399] font-bold">
-                    C’est où sur la carte ? · Manche {g.round}/{g.totalRounds}
-                    {g.isDoubleRound ? ' · POINTS ×2' : ''}
-                  </p>
-                  <h2 className="font-display text-3xl font-extrabold">{g.clueTitle}</h2>
-                  <WorldMapSvg
-                    myPin={null}
-                    targetPin={g.phase === 'round_result' ? g.targetPin : null}
-                    pins={g.phase === 'round_result' ? g.pins : null}
-                    distancesKm={g.phase === 'round_result' ? g.distancesKm : null}
-                    players={room.players}
-                    className="max-h-[340px]"
-                  />
-                  {g.phase === 'guessing' ? (
-                    <p className="text-lg text-slate-300 font-semibold">
-                      {g.submittedIds.length} / {connectedCount} repères placés…
-                    </p>
-                  ) : (
-                    <div className="space-y-1">
-                      <p className="font-display text-3xl font-extrabold text-[#34D399]">{g.targetLabel}</p>
-                      {g.fact && <p className="text-sm text-slate-300 max-w-2xl mx-auto">{g.fact}</p>}
-                    </div>
-                  )}
-                </div>
-              );
-            })()}
-
-            {room.activeGame.gameId === 'zoom-mystere' && (() => {
-              const g = room.activeGame;
-              const isResult = g.phase === 'round_result';
-              return (
-                <div className="space-y-5 text-center">
+                <div className="space-y-6 text-center py-6">
                   <p className="text-sm uppercase tracking-widest text-[#A78BFA] font-bold">
-                    Zoom Mystère · Manche {g.round}/{g.totalRounds}
-                    {g.isDoubleRound ? ' · POINTS ×2' : ''}
+                    Loup-Garou · Jour {g.day} · {aliveCount} survivants
                   </p>
-                  <div className="max-w-md mx-auto rounded-3xl overflow-hidden border-2 border-[#2C3354]">
-                    <div
-                      className="transition-transform duration-1000 ease-out"
-                      style={{ transform: isResult ? 'scale(1)' : 'scale(2.6)' }}
-                    >
-                      <QuizSceneArt sceneKey={g.sceneKey} className="h-56 w-full" />
+                  <h2 className="font-display text-4xl sm:text-5xl font-extrabold leading-tight">
+                    {g.phase === 'role_reveal'
+                      ? 'Chacun découvre son rôle secret…'
+                      : isNight
+                        ? 'Le village s’endort profondément…'
+                        : g.phase === 'hunter_shot'
+                          ? 'Dernier tir du Chasseur !'
+                          : g.phase === 'day_vote'
+                            ? 'Débattez & votez pour éliminer un suspect'
+                            : g.phase === 'round_result'
+                              ? `Victoire !`
+                              : 'Lever du jour'}
+                  </h2>
+                  {(g.phase === 'dawn' || g.phase === 'day_result') && (
+                    <div className="space-y-2 max-w-2xl mx-auto">
+                      {g.lastDawnSummary.map((line, i) => (
+                        <p key={i} className="text-xl text-slate-200 font-semibold">{line}</p>
+                      ))}
                     </div>
-                  </div>
-                  {isResult ? (
-                    <div className="space-y-1">
-                      <p className="font-display text-4xl font-extrabold text-[#34D399]">{g.answer}</p>
-                      {g.fact && <p className="text-sm text-slate-300 max-w-2xl mx-auto">{g.fact}</p>}
-                    </div>
-                  ) : (
-                    <p className="text-xl text-slate-300 font-semibold">
-                      {g.solvedIds.length} / {connectedCount} joueurs ont trouvé !
-                    </p>
                   )}
+                  <div className="flex flex-wrap justify-center gap-3 max-w-3xl mx-auto">
+                    {room.players.map((p) => {
+                      const st = g.players.find((s) => s.id === p.id);
+                      const votes = g.dayVoteCounts[p.id] || 0;
+                      return (
+                        <div
+                          key={p.id}
+                          className={`flex items-center gap-2.5 rounded-2xl border px-4 py-2 ${
+                            st?.alive
+                              ? 'bg-[#0E101E] border-[#2C3354]'
+                              : 'bg-[#0E101E]/40 border-[#2C3354]/40 opacity-45 line-through'
+                          }`}
+                        >
+                          <PlayerAvatar avatar={p.avatar} photoUrl={p.photoUrl} color={p.color} name={p.name} size="sm" />
+                          <span className="font-bold text-white">{p.name}</span>
+                          {g.phase === 'day_vote' && st?.alive && votes > 0 && (
+                            <span className="font-mono text-sm font-extrabold text-[#38BDF8]">({votes})</span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               );
             })()}
@@ -752,9 +809,7 @@ export function TvScreen({ room, serverOffsetMs, chatBubbles, onExitTv }: TvScre
                 'mega-bourse',
                 'thermo-quiz',
                 'juste-prix',
-                'chrono-frise',
-                'ou-carte',
-                'zoom-mystere',
+                'loup-garou',
               ].includes(room.activeGame.gameId) && (() => {
                 const g = room.activeGame as import('../shared/types').ArcadeGamePublicState;
                 return (
@@ -837,9 +892,9 @@ export function TvScreen({ room, serverOffsetMs, chatBubbles, onExitTv }: TvScre
           </div>
 
           {/* Live TV Scoreboard Sidebar */}
-          <aside className="lg:col-span-3 rounded-3xl bg-[#171B30] border border-[#2C3354] p-5 space-y-4">
-            <h3 className="font-display text-lg font-extrabold flex items-center gap-2 text-[#F5B841]">
-              <Trophy className="h-5 w-5" />
+          <aside className="lg:col-span-3 min-h-0 overflow-y-auto rounded-3xl bg-[#171B30] border border-[#2C3354] p-4 space-y-3">
+            <h3 className="font-display text-base font-extrabold flex items-center gap-2 text-[#F5B841]">
+              <Trophy className="h-4 w-4" />
               Classement
             </h3>
             {room.settings.teamMode && (
@@ -880,24 +935,6 @@ export function TvScreen({ room, serverOffsetMs, chatBubbles, onExitTv }: TvScre
               ))}
             </ul>
           </aside>
-
-          {/* Discreet Corner QR Code during active gameplay */}
-          {qrUrl && (
-            <button
-              type="button"
-              onClick={() => setQrModalOpen(true)}
-              className="fixed bottom-4 right-4 z-30 flex items-center gap-2.5 rounded-2xl bg-[#171B30]/92 backdrop-blur-md border border-[#2C3354] p-2 pr-3 shadow-2xl hover:border-[#F5B841] transition"
-              title="Rejoindre la partie en cours"
-            >
-              <img src={qrUrl} alt="QR" className="h-12 w-12 rounded-lg bg-white p-0.5" />
-              <div className="text-left hidden sm:block">
-                <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Rejoindre</p>
-                <p className="font-mono text-sm font-extrabold tracking-[0.18em] text-[#FF6B57] leading-none">
-                  {room.code}
-                </p>
-              </div>
-            </button>
-          )}
         </div>
       )}
 
@@ -916,7 +953,7 @@ export function TvScreen({ room, serverOffsetMs, chatBubbles, onExitTv }: TvScre
 
       {/* Audience poll live bars */}
       {room.audiencePoll?.active && (
-        <div className="fixed bottom-4 left-4 z-30 w-80 max-w-[90vw] rounded-2xl border border-sky-400/50 bg-[#171B30]/95 p-4 shadow-2xl">
+        <div className="fixed bottom-16 left-4 z-30 w-72 max-w-[88vw] rounded-2xl border border-sky-400/50 bg-[#171B30]/95 p-3.5 shadow-2xl backdrop-blur-md">
           <p className="text-xs font-bold uppercase tracking-wider text-sky-300 mb-2">
             Sondage du public — Prochain jeu
           </p>
@@ -941,15 +978,37 @@ export function TvScreen({ room, serverOffsetMs, chatBubbles, onExitTv }: TvScre
         </div>
       )}
 
-      {/* Room records ticker */}
-      {room.roomRecords && room.roomRecords.length > 0 && (
-        <div className="fixed bottom-1 left-1/2 -translate-x-1/2 z-20 hidden md:flex items-center gap-4 rounded-full bg-black/55 border border-white/10 px-4 py-1 text-xs text-amber-200">
-          {room.roomRecords.slice(-2).map((r) => (
-            <span key={r.id}>
-              🏅 <strong>{r.playerName}</strong> — {r.label} ({r.value})
-            </span>
-          ))}
-        </div>
+      {/* Non-overlapping TV footer strip (records & discreet corner QR) */}
+      {((room.roomRecords && room.roomRecords.length > 0) || (room.status === 'playing' && qrUrl)) && (
+        <footer className="shrink-0 flex items-center justify-between gap-3 pt-1">
+          <div className="min-w-0 flex-1 flex items-center gap-3 overflow-hidden">
+            {room.roomRecords && room.roomRecords.length > 0 && (
+              <div className="hidden md:flex items-center gap-4 rounded-full bg-black/55 border border-white/10 px-4 py-1 text-xs text-amber-200 truncate">
+                {room.roomRecords.slice(-2).map((r) => (
+                  <span key={r.id} className="truncate">
+                    🏅 <strong>{r.playerName}</strong> — {r.label} ({r.value})
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+          {room.status === 'playing' && qrUrl && (
+            <button
+              type="button"
+              onClick={() => setQrModalOpen(true)}
+              className="shrink-0 flex items-center gap-2 rounded-xl bg-[#171B30]/95 border border-[#2C3354] p-1.5 pr-3 shadow-lg hover:border-[#F5B841] transition"
+              title="Rejoindre la partie en cours"
+            >
+              <img src={qrUrl} alt="QR" className="h-9 w-9 rounded-lg bg-white p-0.5" />
+              <div className="text-left hidden sm:block">
+                <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Rejoindre</p>
+                <p className="font-mono text-xs font-extrabold tracking-[0.18em] text-[#FF6B57] leading-none">
+                  {room.code}
+                </p>
+              </div>
+            </button>
+          )}
+        </footer>
       )}
 
       <QrCodeModal

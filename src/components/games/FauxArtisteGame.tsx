@@ -19,6 +19,7 @@ import { soundFx } from '../../lib/sound';
 import { TimerBar } from '../ui/TimerBar';
 import { StatusBanner } from '../ui/StatusBanner';
 import { PhaseBanner } from '../ui/PhaseBanner';
+import { GameActionDock } from '../ui/GameActionDock';
 
 interface FauxArtisteGameProps {
   game: FauxArtistePublicState;
@@ -393,14 +394,14 @@ export function FauxArtisteGame({
         initial={{ opacity: 0, scale: 0.96 }}
         animate={{ opacity: 1, scale: 1 }}
         transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
-        className="w-full max-w-xl mx-auto px-4 py-8 sm:py-12 text-center space-y-6"
+        className="w-full max-w-xl mx-auto px-4 py-4 sm:py-10 text-center space-y-4 sm:space-y-6"
       >
         <p className="text-sm text-slate-400">
           Le Faux Artiste · Manche {game.round}/{game.totalRounds}
         </p>
 
         <div
-          className={`rounded-3xl p-7 sm:p-10 border shadow-2xl space-y-4 ${
+          className={`rounded-3xl p-5 sm:p-10 border shadow-2xl space-y-3.5 sm:space-y-4 ${
             game.isImpostor
               ? 'bg-[#2A1520] border-[#FB7185]/60'
               : 'bg-[#171B30] border-[#34D399]/50'
@@ -617,7 +618,7 @@ export function FauxArtisteGame({
           </div>
 
           {/* Turn order strip */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-1">
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
             {game.turnOrder.map((pid) => {
               const p = players.find((pl) => pl.id === pid);
               if (!p) return null;
@@ -674,6 +675,7 @@ export function FauxArtisteGame({
                       key={p.id}
                       type="button"
                       disabled={isSelf || game.hasVoted || voteBusy}
+                      aria-pressed={chosen}
                       onClick={() => handleCastVote(p.id)}
                       className={`w-full min-h-[50px] px-3.5 py-2.5 rounded-xl border flex items-center justify-between gap-2 transition-colors ${
                         chosen
@@ -831,18 +833,16 @@ export function FauxArtisteGame({
 
       {/* Pinned Bottom Action Dock (PC & Mobile) */}
       {game.phase === 'round_result' && isHost && (
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-[#2C3354] bg-[#0E101E]/95 px-4 pt-2.5 pb-[calc(0.65rem+env(safe-area-inset-bottom))] backdrop-blur-md">
-          <div className="max-w-6xl mx-auto">
-            <button
-              type="button"
-              onClick={onNextRound}
-              className="w-full min-h-[48px] rounded-xl bg-[#FF6B57] hover:bg-[#FF8270] text-[#0E101E] font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 transition-colors"
-            >
-              {game.round >= game.totalRounds ? 'Voir le podium final' : 'Manche suivante'}
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
+        <GameActionDock maxWidth="6xl">
+          <button
+            type="button"
+            onClick={onNextRound}
+            className="w-full min-h-[48px] rounded-xl bg-[#FF6B57] hover:bg-[#FF8270] text-[#0E101E] font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 transition-colors"
+          >
+            {game.round >= game.totalRounds ? 'Voir le podium final' : 'Manche suivante'}
+            <ArrowRight className="w-4 h-4" />
+          </button>
+        </GameActionDock>
       )}
     </div>
   );

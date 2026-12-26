@@ -87,13 +87,14 @@ export function StationCustomizer({
             compact
             showPreview={false}
           />
-          <div className="grid grid-cols-8 sm:grid-cols-12 gap-1.5">
+          <div className="grid grid-cols-6 sm:grid-cols-8 md:grid-cols-12 gap-1.5">
             {PLAYER_AVATARS.map((emo) => {
               const active = !avatarPhotoUrl && avatar === emo;
               return (
                 <button
                   key={emo}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => {
                     if (avatarPhotoUrl) onChangePhoto(undefined);
                     onSelectAvatar(emo);
@@ -126,6 +127,7 @@ export function StationCustomizer({
                   <button
                     key={c.id}
                     type="button"
+                    aria-pressed={isSelected}
                     disabled={isTaken}
                     onClick={() => onSelectColor(c.id)}
                     title={isTaken ? `${c.label} (déjà prise)` : c.label}
@@ -164,6 +166,7 @@ export function StationCustomizer({
                   <button
                     key={s.id}
                     type="button"
+                    aria-pressed={isSelected}
                     onClick={() => onSelectSkin(s.id)}
                     title={s.label}
                     className={`rounded-xl p-1.5 flex flex-col items-center justify-center gap-0.5 border-2 transition ${

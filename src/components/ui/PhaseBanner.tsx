@@ -42,14 +42,14 @@ export function PhaseBanner({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 1.06, y: -10 }}
             transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-            className="pointer-events-none fixed inset-x-0 top-20 z-40 flex justify-center px-4"
+            className="pointer-events-none fixed inset-x-0 top-[calc(4rem+env(safe-area-inset-top))] z-40 flex justify-center px-4"
           >
             <div
-              className="rounded-2xl bg-[#0E101E]/95 border-2 px-6 py-2.5 shadow-2xl"
+              className="max-w-[92vw] rounded-2xl bg-[#0E101E]/95 backdrop-blur-sm border-2 px-5 sm:px-6 py-2 shadow-2xl text-center"
               style={{ borderColor: accent }}
             >
               <span
-                className="font-display text-lg sm:text-2xl font-extrabold tracking-wide uppercase"
+                className="font-display text-base sm:text-2xl font-extrabold tracking-wide uppercase"
                 style={{ color: accent }}
               >
                 {label}

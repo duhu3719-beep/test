@@ -17,6 +17,7 @@ import { TimerBar } from '../ui/TimerBar';
 import { StatusBanner } from '../ui/StatusBanner';
 import { PlayerAvatar } from '../ui/PlayerAvatar';
 import { PhaseBanner } from '../ui/PhaseBanner';
+import { GameActionDock } from '../ui/GameActionDock';
 
 interface ChocDesMotsGameProps {
   game: ChocDesMotsPublicState;
@@ -92,8 +93,16 @@ export function ChocDesMotsGame({
   const topRanking = [...players].sort((a, b) => b.score - a.score).slice(0, 3);
   const topScore = topRanking[0]?.score ?? 0;
 
+  const hasBottomDock = game.phase === 'round_result' && isHost;
+
   return (
-    <div className="w-full max-w-2xl mx-auto px-3 sm:px-4 pt-3 pb-[calc(2.5rem+env(safe-area-inset-bottom))] space-y-4 sm:space-y-5">
+    <div
+      className={`w-full max-w-2xl mx-auto px-3 sm:px-4 pt-2.5 sm:pt-3 space-y-3 sm:space-y-4 ${
+        hasBottomDock
+          ? 'pb-[calc(5.25rem+env(safe-area-inset-bottom))]'
+          : 'pb-[calc(1.5rem+env(safe-area-inset-bottom))]'
+      }`}
+    >
       <PhaseBanner
         phaseKey={`choc-${game.round}-${game.phase}`}
         label={
@@ -239,7 +248,7 @@ export function ChocDesMotsGame({
           />
 
           <div
-            className={`relative overflow-hidden rounded-3xl border-2 bg-[#171B30] px-6 py-10 text-center space-y-3 shadow-xl ${
+            className={`relative overflow-hidden rounded-3xl border-2 bg-[#171B30] px-4 py-6 sm:px-6 sm:py-10 text-center space-y-3 shadow-xl ${
               game.penalizeDuplicates && game.currentEntry.isDuplicate
                 ? 'animate-modal-shake border-[#EF4444]'
                 : 'border-[#FB923C]/50'
@@ -263,7 +272,7 @@ export function ChocDesMotsGame({
 
           {/* Dynamic mini-ranking between words */}
           {topRanking.length > 0 && (
-            <div className="flex items-center justify-center gap-2 overflow-x-auto pb-0.5">
+            <div className="flex items-center justify-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
               {topRanking.map((pl, idx) => (
                 <div
                   key={pl.id}
@@ -289,6 +298,7 @@ export function ChocDesMotsGame({
             <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
               <button
                 type="button"
+                aria-pressed={game.myCurrentRating === 'nul'}
                 disabled={busy || Boolean(game.myCurrentRating)}
                 onClick={() => handleRate('nul')}
                 className={`min-h-[76px] rounded-2xl border-2 flex flex-col items-center justify-center gap-1 transition active:scale-95 ${
@@ -304,6 +314,7 @@ export function ChocDesMotsGame({
 
               <button
                 type="button"
+                aria-pressed={game.myCurrentRating === 'ok'}
                 disabled={busy || Boolean(game.myCurrentRating)}
                 onClick={() => handleRate('ok')}
                 className={`min-h-[76px] rounded-2xl border-2 flex flex-col items-center justify-center gap-1 transition active:scale-95 ${
@@ -319,6 +330,7 @@ export function ChocDesMotsGame({
 
               <button
                 type="button"
+                aria-pressed={game.myCurrentRating === 'cool'}
                 disabled={busy || Boolean(game.myCurrentRating)}
                 onClick={() => handleRate('cool')}
                 className={`min-h-[76px] rounded-2xl border-2 flex flex-col items-center justify-center gap-1 transition active:scale-95 ${
@@ -410,19 +422,23 @@ export function ChocDesMotsGame({
             </div>
           )}
 
-          {isHost ? (
-            <button
-              type="button"
-              onClick={onNextRound}
-              className="min-h-[52px] w-full rounded-2xl bg-[#FB923C] hover:bg-[#FCA55C] px-6 text-sm font-extrabold text-[#0E101E] flex items-center justify-center gap-2"
-            >
-              {game.round >= game.totalRounds ? 'Voir le podium final' : `Manche ${game.round + 1}`}
-              <ArrowRight className="h-4 w-4" />
-            </button>
-          ) : (
+          {!isHost && (
             <p className="text-center text-sm text-slate-400">En attente de l’hôte...</p>
           )}
         </motion.div>
+      )}
+
+      {hasBottomDock && (
+        <GameActionDock maxWidth="2xl">
+          <button
+            type="button"
+            onClick={onNextRound}
+            className="min-h-[48px] w-full rounded-xl bg-[#FB923C] hover:bg-[#FCA55C] px-6 text-sm sm:text-base font-extrabold text-[#0E101E] flex items-center justify-center gap-2 transition-colors"
+          >
+            {game.round >= game.totalRounds ? 'Voir le podium final' : `Manche ${game.round + 1}`}
+            <ArrowRight className="h-4 w-4" />
+          </button>
+        </GameActionDock>
       )}
     </div>
   );

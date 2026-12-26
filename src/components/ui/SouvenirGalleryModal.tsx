@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Download, X } from 'lucide-react';
 import type { DrawingStroke, SouvenirItem } from '../../shared/types';
+import { GAME_CATALOG } from '../../shared/constants';
 
 interface SouvenirGalleryModalProps {
   open: boolean;
@@ -41,6 +42,15 @@ export function SouvenirGalleryModal({
   souvenirs,
   onClose,
 }: SouvenirGalleryModalProps) {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const downloadAlbum = () => {
@@ -80,9 +90,17 @@ export function SouvenirGalleryModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+    <div
+      className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Galerie souvenir"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
       <div className="flex max-h-[85dvh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border border-[#2C3354] bg-[#171B30] shadow-2xl">
-        <div className="flex items-center justify-between border-b border-[#2C3354] px-5 py-3.5">
+        <div className="flex items-center justify-between gap-2 border-b border-[#2C3354] px-4 sm:px-5 py-3.5 shrink-0">
           <div>
             <h2 className="font-display text-lg font-extrabold text-white">
               Galerie souvenir
@@ -112,7 +130,7 @@ export function SouvenirGalleryModal({
           </div>
         </div>
 
-        <div className="overflow-y-auto p-4">
+        <div className="overflow-y-auto p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
           {souvenirs.length === 0 ? (
             <p className="py-12 text-center text-sm text-slate-400">
               Joue une manche pour remplir l’album souvenir (dessins, histoires gagnantes, coups parfaits).
@@ -134,7 +152,9 @@ export function SouvenirGalleryModal({
                         ? 'Coup parfait'
                         : 'Victoire'}
                     </span>
-                    <span className="text-[10px] text-slate-500">{item.gameId}</span>
+                    <span className="text-[10px] text-slate-400 truncate">
+                      {GAME_CATALOG.find((g) => g.id === item.gameId)?.title ?? item.gameId}
+                    </span>
                   </div>
                   <p className="font-display text-sm font-bold text-white">{item.title}</p>
                   <p className="text-xs text-slate-300">{item.subtitle}</p>

@@ -1,20 +1,92 @@
+import { bgMusic } from './bgMusic';
+
 const MUTE_KEY = 'lbaj_muted_v1';
-const MUSIC_MUTE_KEY = 'lbaj_music_muted_v1';
+const MUSIC_MUTE_KEY = 'lbaj_bgmusic_muted_v2';
+const SFX_VOL_KEY = 'lbaj_sfx_vol_v1';
+const MUSIC_VOL_KEY = 'lbaj_bgmusic_vol_v2';
+const AUTO_MUTE_KEY = 'lbaj_automute_hidden_v1';
 
 let audioCtx: AudioContext | null = null;
 let muted = false;
-let musicMuted = true; // off by default until user opts in, or can be toggled on easily
-let musicMode: 'off' | 'chill' | 'urgent' = 'off';
-let musicTimer: number | null = null;
-let musicStep = 0;
+let musicMuted = false;
+let sfxVolume = 0.85;
+let musicVolume = 0.38;
+let autoMuteHidden = true;
+let tabHidden = false;
+let activeSoundPack: 'classic' | 'cartoon' | 'retro' | 'minimal' = 'classic';
 
 try {
   muted = localStorage.getItem(MUTE_KEY) === '1';
   const storedMusic = localStorage.getItem(MUSIC_MUTE_KEY);
-  musicMuted = storedMusic === null ? true : storedMusic === '1';
+  musicMuted = storedMusic === '1';
+  const storedSfx = parseFloat(localStorage.getItem(SFX_VOL_KEY) || '');
+  if (!Number.isNaN(storedSfx)) sfxVolume = Math.max(0, Math.min(1, storedSfx));
+  const storedMusVol = parseFloat(localStorage.getItem(MUSIC_VOL_KEY) || '');
+  if (!Number.isNaN(storedMusVol)) musicVolume = Math.max(0, Math.min(1, storedMusVol));
+  const storedAuto = localStorage.getItem(AUTO_MUTE_KEY);
+  if (storedAuto !== null) autoMuteHidden = storedAuto === '1';
 } catch {
   muted = false;
-  musicMuted = true;
+  musicMuted = false;
+}
+
+if (typeof document !== 'undefined') {
+  tabHidden = document.visibilityState === 'hidden';
+  document.addEventListener('visibilitychange', () => {
+    tabHidden = document.visibilityState === 'hidden';
+  });
+}
+
+export function getSfxVolume(): number {
+  return sfxVolume;
+}
+
+export function setSfxVolume(v: number): number {
+  sfxVolume = Math.max(0, Math.min(1, v));
+  try {
+    localStorage.setItem(SFX_VOL_KEY, String(sfxVolume));
+  } catch {
+    // ignore
+  }
+  return sfxVolume;
+}
+
+export function getMusicVolume(): number {
+  return musicVolume;
+}
+
+export function setMusicVolume(v: number): number {
+  musicVolume = Math.max(0, Math.min(1, v));
+  try {
+    localStorage.setItem(MUSIC_VOL_KEY, String(musicVolume));
+  } catch {
+    // ignore
+  }
+  bgMusic.setVolume(musicVolume);
+  return musicVolume;
+}
+
+export function getAutoMuteHidden(): boolean {
+  return autoMuteHidden;
+}
+
+export function setAutoMuteHidden(next: boolean): boolean {
+  autoMuteHidden = next;
+  try {
+    localStorage.setItem(AUTO_MUTE_KEY, next ? '1' : '0');
+  } catch {
+    // ignore
+  }
+  bgMusic.setAutoMuteHidden(next);
+  return autoMuteHidden;
+}
+
+export function setSoundPack(pack: 'classic' | 'cartoon' | 'retro' | 'minimal'): void {
+  activeSoundPack = pack;
+}
+
+export function getSoundPack(): 'classic' | 'cartoon' | 'retro' | 'minimal' {
+  return activeSoundPack;
 }
 
 export function isSoundMuted(): boolean {
@@ -35,6 +107,14 @@ export function isMusicMuted(): boolean {
   return musicMuted;
 }
 
+export function initBackgroundMusic(): void {
+  bgMusic.init({
+    muted: musicMuted,
+    volume: musicVolume,
+    autoMuteHidden,
+  });
+}
+
 export function toggleMusicMute(): boolean {
   musicMuted = !musicMuted;
   try {
@@ -42,85 +122,35 @@ export function toggleMusicMute(): boolean {
   } catch {
     // Ignore
   }
-  if (musicMuted) {
-    stopMusicLoop();
-  } else if (musicMode !== 'off') {
-    startMusicLoop();
-  }
+  bgMusic.setMuted(musicMuted);
   return musicMuted;
 }
 
-function stopMusicLoop(): void {
-  if (musicTimer !== null && typeof window !== 'undefined') {
-    window.clearInterval(musicTimer);
-    musicTimer = null;
-  }
-}
-
-function playMusicNote(freq: number, dur: number, type: OscillatorType, gainPeak: number): void {
-  if (musicMuted || typeof window === 'undefined') return;
+export function setMusicMuted(next: boolean): boolean {
+  musicMuted = next;
   try {
-    if (!audioCtx) {
-      const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (!AC) return;
-      audioCtx = new AC();
-    }
-    if (audioCtx.state === 'suspended') {
-      audioCtx.resume().catch(() => undefined);
-    }
-    const now = audioCtx.currentTime;
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq, now);
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(gainPeak, now + 0.03);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-    osc.connect(gain);
-    gain.connect(audioCtx.destination);
-    osc.start(now);
-    osc.stop(now + dur + 0.02);
+    localStorage.setItem(MUSIC_MUTE_KEY, musicMuted ? '1' : '0');
   } catch {
     // Ignore
   }
+  bgMusic.setMuted(musicMuted);
+  return musicMuted;
 }
 
-function startMusicLoop(): void {
-  stopMusicLoop();
-  if (musicMuted || musicMode === 'off' || typeof window === 'undefined') return;
-  const chillNotes = [261.63, 329.63, 392.0, 493.88, 293.66, 349.23, 440.0, 392.0];
-  const urgentNotes = [220, 261.63, 329.63, 440, 233.08, 293.66, 349.23, 466.16];
-  const tempo = musicMode === 'urgent' ? 235 : 520;
-  musicTimer = window.setInterval(() => {
-    if (musicMuted || musicMode === 'off') {
-      stopMusicLoop();
-      return;
-    }
-    const seq = musicMode === 'urgent' ? urgentNotes : chillNotes;
-    const f = seq[musicStep % seq.length];
-    if (musicMode === 'urgent') {
-      playMusicNote(f, 0.14, 'triangle', 0.022);
-      if (musicStep % 2 === 0) playMusicNote(f / 2, 0.11, 'sine', 0.028);
-    } else {
-      playMusicNote(f, 0.42, 'sine', 0.015);
-      if (musicStep % 4 === 0) playMusicNote(f / 2, 0.9, 'sine', 0.012);
-    }
-    musicStep++;
-  }, tempo);
+export function skipMusicTrack(): void {
+  bgMusic.skipTrack();
 }
 
-export function setMusicMode(next: 'off' | 'chill' | 'urgent'): void {
-  if (musicMode === next) return;
-  musicMode = next;
-  if (next === 'off' || musicMuted) {
-    stopMusicLoop();
-  } else {
-    startMusicLoop();
-  }
+export function setMusicDucked(ducked: boolean): void {
+  bgMusic.setDucked(ducked);
+}
+
+export function setMusicMode(_next: 'off' | 'chill' | 'urgent'): void {
+  // Retained as a no-op; background ambience is now handled by dual-deck MP3 crossfading
 }
 
 function getCtx(): AudioContext | null {
-  if (muted) return null;
+  if (muted || (autoMuteHidden && tabHidden) || sfxVolume <= 0.005) return null;
   if (typeof window === 'undefined') return null;
   try {
     if (!audioCtx) {
@@ -149,10 +179,18 @@ function playTone(
   const now = ctx.currentTime + delay;
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
-  osc.type = type;
-  osc.frequency.setValueAtTime(freq, now);
+  const effectiveType: OscillatorType =
+    activeSoundPack === 'retro'
+      ? 'square'
+      : activeSoundPack === 'minimal'
+        ? 'sine'
+        : type;
+  const pitchMult = activeSoundPack === 'cartoon' ? 1.18 : 1;
+  const scaledPeak = Math.max(0.0002, gainPeak * sfxVolume * (activeSoundPack === 'minimal' ? 0.68 : 1));
+  osc.type = effectiveType;
+  osc.frequency.setValueAtTime(freq * pitchMult, now);
   gain.gain.setValueAtTime(0.0001, now);
-  gain.gain.exponentialRampToValueAtTime(gainPeak, now + 0.015);
+  gain.gain.exponentialRampToValueAtTime(scaledPeak, now + 0.015);
   gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
   osc.connect(gain);
   gain.connect(ctx.destination);
@@ -533,6 +571,15 @@ export const soundFx = {
     }
     osc.start(now);
     osc.stop(now + 0.48);
+  },
+  tabSwitch() {
+    playTone(540, 0.045, 'sine', 0.03, 0);
+    haptic(6);
+  },
+  testSound() {
+    playTone(523.25, 0.09, 'triangle', 0.08, 0);
+    playTone(659.25, 0.14, 'triangle', 0.09, 0.07);
+    haptic(14);
   },
 };
 

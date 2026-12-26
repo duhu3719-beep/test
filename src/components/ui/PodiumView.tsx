@@ -38,6 +38,8 @@ export function PodiumView({
 }: PodiumViewProps) {
   const redTotal = players.filter((p) => p.team === 'red').reduce((s, p) => s + p.score, 0);
   const blueTotal = players.filter((p) => p.team === 'blue').reduce((s, p) => s + p.score, 0);
+  const greenPlayers = players.filter((p) => p.team === 'green');
+  const greenTotal = greenPlayers.reduce((s, p) => s + p.score, 0);
   const sorted = [...players].sort((a, b) => b.score - a.score || b.gold - a.gold);
   const first = sorted[0];
   const second = sorted[1];
@@ -101,9 +103,9 @@ export function PodiumView({
   }, [tournament?.completed, first?.color]);
 
   const podiumSlots = [
-    second ? { player: second, rank: 2, height: 'h-28 sm:h-36', color: '#94A3B8' } : null,
-    first ? { player: first, rank: 1, height: 'h-36 sm:h-48', color: '#F5B841' } : null,
-    third ? { player: third, rank: 3, height: 'h-20 sm:h-28', color: '#FB923C' } : null,
+    second ? { player: second, rank: 2, height: 'h-20 sm:h-28', color: '#94A3B8' } : null,
+    first ? { player: first, rank: 1, height: 'h-28 sm:h-36', color: '#F5B841' } : null,
+    third ? { player: third, rank: 3, height: 'h-16 sm:h-22', color: '#FB923C' } : null,
   ].filter(Boolean) as Array<{ player: PlayerPublic; rank: number; height: string; color: string }>;
 
   return (
@@ -111,9 +113,9 @@ export function PodiumView({
       initial={{ opacity: 0, y: 18 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
-      className="max-w-3xl mx-auto w-full px-4 py-6 sm:py-10"
+      className="max-w-3xl mx-auto w-full px-3 sm:px-4 py-3 sm:py-5"
     >
-      <div className="relative text-center mb-8 sm:mb-10 space-y-2">
+      <div className="relative text-center mb-4 sm:mb-6 space-y-1.5">
         {revealStep >= 3 && (
           <div
             aria-hidden="true"
@@ -151,7 +153,7 @@ export function PodiumView({
       </div>
 
       {/* Podium */}
-      <div className="flex items-end justify-center gap-3 sm:gap-6 mb-10 pt-6">
+      <div className="flex items-end justify-center gap-3 sm:gap-6 mb-5 sm:mb-6 pt-3">
         {podiumSlots.map((slot, idx) => {
           const isVisible =
             (slot.rank === 3 && revealStep >= 1) ||
@@ -261,22 +263,31 @@ export function PodiumView({
       )}
 
       {/* Team Score Banner when teamMode is enabled */}
-      {teamMode && revealStep >= 3 && (
-        <div className="mb-6 grid grid-cols-2 gap-3">
-          <div className={`rounded-2xl border p-3.5 text-center ${redTotal >= blueTotal ? 'border-rose-400 bg-rose-500/20' : 'border-[#2C3354] bg-[#171B30]'}`}>
-            <p className="text-xs font-bold uppercase tracking-wider text-rose-300">Équipe Rouge</p>
-            <p className="font-display text-3xl font-extrabold text-white tabular-nums">{redTotal} pts</p>
+      {teamMode && revealStep >= 3 && (() => {
+        const best = Math.max(redTotal, blueTotal, greenPlayers.length > 0 ? greenTotal : -Infinity);
+        return (
+          <div className={`mb-4 grid gap-2.5 ${greenPlayers.length > 0 ? 'grid-cols-3' : 'grid-cols-2'}`}>
+            <div className={`rounded-2xl border p-2.5 text-center ${redTotal >= best ? 'border-rose-400 bg-rose-500/20' : 'border-[#2C3354] bg-[#171B30]'}`}>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-rose-300">Équipe Rouge</p>
+              <p className="font-display text-2xl font-extrabold text-white tabular-nums">{redTotal} pts</p>
+            </div>
+            <div className={`rounded-2xl border p-2.5 text-center ${blueTotal >= best ? 'border-sky-400 bg-sky-500/20' : 'border-[#2C3354] bg-[#171B30]'}`}>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-sky-300">Équipe Bleu</p>
+              <p className="font-display text-2xl font-extrabold text-white tabular-nums">{blueTotal} pts</p>
+            </div>
+            {greenPlayers.length > 0 && (
+              <div className={`rounded-2xl border p-2.5 text-center ${greenTotal >= best ? 'border-emerald-400 bg-emerald-500/20' : 'border-[#2C3354] bg-[#171B30]'}`}>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">Équipe Vert</p>
+                <p className="font-display text-2xl font-extrabold text-white tabular-nums">{greenTotal} pts</p>
+              </div>
+            )}
           </div>
-          <div className={`rounded-2xl border p-3.5 text-center ${blueTotal >= redTotal ? 'border-sky-400 bg-sky-500/20' : 'border-[#2C3354] bg-[#171B30]'}`}>
-            <p className="text-xs font-bold uppercase tracking-wider text-sky-300">Équipe Bleu</p>
-            <p className="font-display text-3xl font-extrabold text-white tabular-nums">{blueTotal} pts</p>
-          </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Funny auto-assigned end-of-game badges (when not already showing tournament awards) */}
       {!tournament?.completed && revealStep >= 3 && players.length >= 2 && (
-        <section className="mb-8 grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <section className="mb-4 sm:mb-5 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
           {[
             (() => {
               const sniper = [...players].sort((a, b) => (b.stats?.perfectHits ?? 0) - (a.stats?.perfectHits ?? 0))[0];
@@ -369,11 +380,11 @@ export function PodiumView({
       )}
 
       {rest.length > 0 && (
-        <div className="bg-[#171B30] border border-[#2C3354] rounded-2xl divide-y divide-[#2C3354]/70 mb-8">
+        <div className="bg-[#171B30] border border-[#2C3354] rounded-2xl p-1.5 grid grid-cols-1 sm:grid-cols-2 gap-1 mb-4 sm:mb-5">
           {rest.map((p, i) => (
-            <div key={p.id} className="flex items-center justify-between px-4 py-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <span className="font-mono tabular-nums text-xs text-slate-400 w-6">
+            <div key={p.id} className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-[#0E101E]/50">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="font-mono tabular-nums text-xs text-slate-400 w-5">
                   {i + 4}.
                 </span>
                 <PlayerAvatar
@@ -385,12 +396,12 @@ export function PodiumView({
                   name={p.name}
                   size="sm"
                 />
-                <span className="font-semibold text-sm text-white truncate">{p.name}</span>
+                <span className="font-semibold text-xs sm:text-sm text-white truncate">{p.name}</span>
               </div>
-              <div className="flex items-center gap-3 font-mono tabular-nums text-sm">
+              <div className="flex items-center gap-2 font-mono tabular-nums text-xs sm:text-sm shrink-0">
                 {p.gold > 0 && (
                   <span className="flex items-center gap-1 text-[#F5B841] text-xs">
-                    <Coins className="w-3.5 h-3.5" />
+                    <Coins className="w-3 h-3" />
                     {p.gold}
                   </span>
                 )}

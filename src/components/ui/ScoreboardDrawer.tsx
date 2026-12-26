@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Bot, X, Trophy, RotateCcw, Crown, Coins } from 'lucide-react';
 import type { PlayerPublic } from '../../shared/types';
@@ -24,9 +24,31 @@ export function ScoreboardDrawer({
   onResetScores,
 }: ScoreboardDrawerProps) {
   const [tab, setTab] = useState<'scores' | 'stats'>('scores');
+  const [confirmReset, setConfirmReset] = useState(false);
+  const resetTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!open) {
+      setConfirmReset(false);
+      return;
+    }
+    document.documentElement.classList.add('modal-open');
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.documentElement.classList.remove('modal-open');
+      window.removeEventListener('keydown', onKey);
+      if (resetTimerRef.current !== null) window.clearTimeout(resetTimerRef.current);
+    };
+  }, [open, onClose]);
+
   const sorted = [...players].sort((a, b) => b.score - a.score || b.gold - a.gold);
   const redTotal = players.filter((p) => p.team === 'red').reduce((s, p) => s + p.score, 0);
   const blueTotal = players.filter((p) => p.team === 'blue').reduce((s, p) => s + p.score, 0);
+  const greenPlayers = players.filter((p) => p.team === 'green');
+  const greenTotal = greenPlayers.reduce((s, p) => s + p.score, 0);
 
   return (
     <AnimatePresence>
@@ -88,15 +110,21 @@ export function ScoreboardDrawer({
             </div>
 
             {teamMode && (
-              <div className="grid grid-cols-2 gap-2 border-b border-[#2C3354] px-4 py-2.5">
-                <div className="rounded-xl border border-rose-500/40 bg-rose-500/12 px-3 py-1.5 text-center">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-rose-300">Équipe Rouge</p>
-                  <p className="font-mono text-lg font-extrabold text-white tabular-nums">{redTotal} pts</p>
+              <div className={`grid gap-2 border-b border-[#2C3354] px-4 py-2.5 ${greenPlayers.length > 0 ? 'grid-cols-3' : 'grid-cols-2'}`}>
+                <div className="rounded-xl border border-rose-500/40 bg-rose-500/12 px-2 py-1.5 text-center">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-rose-300">Rouge</p>
+                  <p className="font-mono text-base sm:text-lg font-extrabold text-white tabular-nums">{redTotal}</p>
                 </div>
-                <div className="rounded-xl border border-sky-500/40 bg-sky-500/12 px-3 py-1.5 text-center">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-sky-300">Équipe Bleu</p>
-                  <p className="font-mono text-lg font-extrabold text-white tabular-nums">{blueTotal} pts</p>
+                <div className="rounded-xl border border-sky-500/40 bg-sky-500/12 px-2 py-1.5 text-center">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-sky-300">Bleu</p>
+                  <p className="font-mono text-base sm:text-lg font-extrabold text-white tabular-nums">{blueTotal}</p>
                 </div>
+                {greenPlayers.length > 0 && (
+                  <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/12 px-2 py-1.5 text-center">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-300">Vert</p>
+                    <p className="font-mono text-base sm:text-lg font-extrabold text-white tabular-nums">{greenTotal}</p>
+                  </div>
+                )}
               </div>
             )}
 
@@ -130,7 +158,7 @@ export function ScoreboardDrawer({
                           {teamMode && p.team && (
                             <span
                               className={`h-2.5 w-2.5 rounded-full shrink-0 ${
-                                p.team === 'red' ? 'bg-rose-500' : 'bg-sky-500'
+                                p.team === 'red' ? 'bg-rose-500' : p.team === 'green' ? 'bg-emerald-500' : 'bg-sky-500'
                               }`}
                             />
                           )}
@@ -201,11 +229,24 @@ export function ScoreboardDrawer({
             {isHost && (
               <div className="p-4 border-t border-[#2C3354]">
                 <button
-                  onClick={onResetScores}
-                  className="w-full min-h-[44px] flex items-center justify-center gap-2 rounded-xl border border-[#2C3354] hover:border-[#FF6B57]/60 hover:text-[#FF6B57] text-slate-300 text-sm font-semibold transition-colors"
+                  onClick={() => {
+                    if (!confirmReset) {
+                      setConfirmReset(true);
+                      if (resetTimerRef.current !== null) window.clearTimeout(resetTimerRef.current);
+                      resetTimerRef.current = window.setTimeout(() => setConfirmReset(false), 3200);
+                      return;
+                    }
+                    setConfirmReset(false);
+                    onResetScores();
+                  }}
+                  className={`w-full min-h-[44px] flex items-center justify-center gap-2 rounded-xl border text-sm font-semibold transition-colors ${
+                    confirmReset
+                      ? 'border-[#FF6B57] bg-[#FF6B57] text-[#0E101E]'
+                      : 'border-[#2C3354] hover:border-[#FF6B57]/60 hover:text-[#FF6B57] text-slate-300'
+                  }`}
                 >
                   <RotateCcw className="w-4 h-4" />
-                  Remettre les scores à zéro
+                  {confirmReset ? 'Confirmer la remise à zéro ?' : 'Remettre les scores à zéro'}
                 </button>
               </div>
             )}

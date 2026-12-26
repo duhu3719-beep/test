@@ -81,7 +81,7 @@ export function QrCodeModal({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: 8 }}
             transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-            className="relative w-full max-w-sm rounded-3xl bg-[#171B30] border border-[#2C3354] p-6 shadow-2xl space-y-5 text-center"
+            className="relative w-full max-w-sm max-h-[90dvh] overflow-y-auto rounded-3xl bg-[#171B30] border border-[#2C3354] p-5 sm:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl space-y-4 sm:space-y-5 text-center"
           >
             <button
               type="button"

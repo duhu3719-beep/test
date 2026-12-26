@@ -18,6 +18,7 @@ import { TimerBar } from '../ui/TimerBar';
 import { StatusBanner } from '../ui/StatusBanner';
 import { PlayerAvatar } from '../ui/PlayerAvatar';
 import { PhaseBanner } from '../ui/PhaseBanner';
+import { GameActionDock } from '../ui/GameActionDock';
 
 interface LaQuestionGameProps {
   game: LaQuestionPublicState;
@@ -115,8 +116,16 @@ export function LaQuestionGame({
     }
   };
 
+  const hasBottomDock = game.phase === 'round_result' && isHost;
+
   return (
-    <div className="relative w-full max-w-2xl mx-auto px-3 sm:px-4 pt-3 pb-[calc(2.5rem+env(safe-area-inset-bottom))] space-y-4 sm:space-y-5">
+    <div
+      className={`relative w-full max-w-2xl mx-auto px-3 sm:px-4 pt-2.5 sm:pt-3 space-y-3 sm:space-y-4 ${
+        hasBottomDock
+          ? 'pb-[calc(5.25rem+env(safe-area-inset-bottom))]'
+          : 'pb-[calc(1.5rem+env(safe-area-inset-bottom))]'
+      }`}
+    >
       <PhaseBanner
         phaseKey={`lq-${game.round}-${game.phase}-${game.turnIndex}`}
         label={
@@ -478,6 +487,7 @@ export function LaQuestionGame({
                 <button
                   type="button"
                   disabled={busy}
+                  aria-pressed={game.myValidation === true}
                   onClick={() => handleValidate(true)}
                   className={`min-h-[56px] rounded-2xl border-2 px-4 text-base font-extrabold flex items-center justify-center gap-2 transition active:scale-95 ${
                     game.myValidation === true
@@ -491,6 +501,7 @@ export function LaQuestionGame({
                 <button
                   type="button"
                   disabled={busy}
+                  aria-pressed={game.myValidation === false}
                   onClick={() => handleValidate(false)}
                   className={`min-h-[56px] rounded-2xl border-2 px-4 text-base font-extrabold flex items-center justify-center gap-2 transition active:scale-95 ${
                     game.myValidation === false
@@ -546,19 +557,23 @@ export function LaQuestionGame({
             })}
           </div>
 
-          {isHost ? (
-            <button
-              type="button"
-              onClick={onNextRound}
-              className="min-h-[52px] w-full rounded-2xl bg-[#FB7185] hover:bg-[#FC8899] px-6 text-sm font-extrabold text-[#0E101E] flex items-center justify-center gap-2"
-            >
-              {game.round >= game.totalRounds ? 'Voir le podium final' : `Manche ${game.round + 1}`}
-              <ArrowRight className="h-4 w-4" />
-            </button>
-          ) : (
+          {!isHost && (
             <p className="text-center text-sm text-slate-400">En attente de l’hôte...</p>
           )}
         </motion.div>
+      )}
+
+      {hasBottomDock && (
+        <GameActionDock maxWidth="2xl">
+          <button
+            type="button"
+            onClick={onNextRound}
+            className="min-h-[48px] w-full rounded-xl bg-[#FB7185] hover:bg-[#FC8899] px-6 text-sm sm:text-base font-extrabold text-[#0E101E] flex items-center justify-center gap-2 transition-colors"
+          >
+            {game.round >= game.totalRounds ? 'Voir le podium final' : `Manche ${game.round + 1}`}
+            <ArrowRight className="h-4 w-4" />
+          </button>
+        </GameActionDock>
       )}
     </div>
   );

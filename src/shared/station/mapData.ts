@@ -1,4 +1,4 @@
-import type { MapDoorDef, MapPropDef, MapRoomDef, RectZone, SabotageConsoleDef, StationRoomId } from './types';
+import type { MapDoorDef, MapPropDef, MapRoomDef, RectZone, SabotageConsoleDef, StationRoomId } from './types.ts';
 
 // Exact 1.5x scale of attached map artwork (1672 x 941 -> 2508 x 1412, exact 16:9 ratio)
 export const MAP_IMAGE_URL = '/assets/aistudio/Plan_du_vaisseau_spatial_colore__6676c40e.png';

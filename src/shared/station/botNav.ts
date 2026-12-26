@@ -1,5 +1,5 @@
 import { MAP_ROOMS } from './mapData.ts';
-import type { StationRoomId } from './types';
+import type { StationRoomId } from './types.ts';
 
 export interface NavNode {
   id: string;

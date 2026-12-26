@@ -69,12 +69,14 @@ export const StationHud = memo(function StationHud({
       ? window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth < 1024
       : false
   );
+  const [rotateHintDismissed, setRotateHintDismissed] = useState(false);
   const prevSabRef = useRef<string | null>(null);
 
   // Virtual joystick state (direct DOM transform + cached rect avoids React re-renders on pointermove)
   const joyRef = useRef<HTMLDivElement | null>(null);
   const joyKnobRef = useRef<HTMLDivElement | null>(null);
   const joyGeomRef = useRef<{ cx: number; cy: number; maxR: number } | null>(null);
+  const joyPointerIdRef = useRef<number | null>(null);
   const joyActive = useRef(false);
 
   useEffect(() => {
@@ -161,6 +163,15 @@ export const StationHud = memo(function StationHud({
   };
 
   const resetJoystick = () => {
+    const pointerId = joyPointerIdRef.current;
+    joyPointerIdRef.current = null;
+    if (pointerId !== null && joyRef.current?.hasPointerCapture?.(pointerId)) {
+      try {
+        joyRef.current.releasePointerCapture(pointerId);
+      } catch {
+        // ignore if already released
+      }
+    }
     joyActive.current = false;
     joyGeomRef.current = null;
     if (joyKnobRef.current) {
@@ -184,7 +195,7 @@ export const StationHud = memo(function StationHud({
   const reactorCritical = state.activeSabotage?.type === 'reactor';
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-2 sm:p-3.5 max-h-dvh select-none">
+    <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] sm:p-3.5 max-h-dvh select-none">
       {reactorCritical && (
         <div
           className="pointer-events-none fixed inset-0 border-[6px] sm:border-[10px] border-[#EF4444]/65 animate-pulse"
@@ -193,7 +204,7 @@ export const StationHud = memo(function StationHud({
       )}
       {/* Top Row: Collective Mission Bar + Sabotage Alert + Mini-Map / Exit */}
       <div className="flex items-start justify-between gap-2">
-        <div className="pointer-events-auto flex flex-col gap-1.5 w-[210px] sm:w-full sm:max-w-xs">
+        <div className="pointer-events-auto flex flex-col gap-1.5 w-[168px] sm:w-full sm:max-w-xs">
           {/* Collective progress bar */}
           <div className="rounded-xl sm:rounded-2xl bg-[#0E101E]/94 border border-[#2C3354] px-2.5 py-1.5 sm:px-3.5 sm:py-2.5">
             <div className="flex items-center justify-between text-[10px] sm:text-[11px] font-semibold text-slate-300 mb-1 tabular-nums">
@@ -216,6 +227,7 @@ export const StationHud = memo(function StationHud({
           <div className="rounded-xl sm:rounded-2xl bg-[#0E101E]/92 border border-[#2C3354] overflow-hidden">
             <button
               type="button"
+              aria-expanded={missionsOpen}
               onClick={() => setMissionsOpen((v) => !v)}
               className="w-full px-2.5 py-1.5 sm:px-3.5 sm:py-2 flex items-center justify-between text-[11px] sm:text-xs font-bold text-white"
             >
@@ -313,8 +325,9 @@ export const StationHud = memo(function StationHud({
             ref={joyRef}
             onPointerDown={(e) => {
               joyActive.current = true;
+              joyPointerIdRef.current = e.pointerId;
               cacheJoystickGeom();
-              (e.target as HTMLElement).setPointerCapture(e.pointerId);
+              e.currentTarget.setPointerCapture(e.pointerId);
               updateJoystick(e.clientX, e.clientY);
             }}
             onPointerMove={(e) => {
@@ -323,6 +336,7 @@ export const StationHud = memo(function StationHud({
             }}
             onPointerUp={resetJoystick}
             onPointerCancel={resetJoystick}
+            onLostPointerCapture={resetJoystick}
             className="pointer-events-auto relative w-24 h-24 sm:w-28 sm:h-28 rounded-full bg-[#0E101E]/72 border-2 border-white/28 touch-none flex items-center justify-center shrink-0"
           >
             <div
@@ -367,6 +381,7 @@ export const StationHud = memo(function StationHud({
                 )}
                 <button
                   type="button"
+                  aria-expanded={sabMenuOpen}
                   disabled={Boolean(state.activeSabotage) || sabCooldownSec > 0}
                   onClick={() => setSabMenuOpen((v) => !v)}
                   className="min-h-[46px] sm:min-h-[54px] px-3 sm:px-4 rounded-xl sm:rounded-2xl bg-[#7C3AED] hover:bg-[#8B5CF6] disabled:opacity-45 text-white font-extrabold text-[11px] sm:text-sm flex items-center gap-1.5 sm:gap-2 shadow-xl border-2 border-[#0E101E]"
@@ -419,6 +434,9 @@ export const StationHud = memo(function StationHud({
       {/* Interactive Mini-Map Modal */}
       {mapOpen && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Plan de la Station Zéro"
           className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-[#070A16]/88"
           onClick={() => setMapOpen(false)}
         >
@@ -430,6 +448,7 @@ export const StationHud = memo(function StationHud({
               <h2 className="font-display text-base sm:text-xl font-extrabold text-white">Plan de la Station Zéro</h2>
               <button
                 type="button"
+                aria-label="Fermer la carte"
                 onClick={() => setMapOpen(false)}
                 className="min-w-[36px] min-h-[36px] rounded-xl bg-[#202540] text-slate-300 flex items-center justify-center"
               >
@@ -547,6 +566,20 @@ export const StationHud = memo(function StationHud({
               <span><strong className="text-white">●</strong> Ma position</span>
             </p>
           </div>
+        </div>
+      )}
+
+      {isTouchDevice && !rotateHintDismissed && (
+        <div className="pointer-events-auto fixed bottom-[calc(0.6rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-40 hidden portrait:flex items-center gap-2 rounded-xl border border-sky-400/40 bg-[#0B1024]/92 px-3 py-1.5 text-[11px] font-semibold text-sky-100 shadow-xl backdrop-blur-md">
+          <span>Tourne ton téléphone à l’horizontale pour mieux jouer.</span>
+          <button
+            type="button"
+            onClick={() => setRotateHintDismissed(true)}
+            aria-label="Fermer l’astuce"
+            className="text-sky-300 hover:text-white p-0.5"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
         </div>
       )}
     </div>

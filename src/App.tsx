@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { BookOpen, LogOut, Trophy, Volume2, VolumeX, Home, Music, Zap, Images, Sliders } from 'lucide-react';
+import { Music, Trophy } from 'lucide-react';
 import type {
   ArcadeGamePublicState,
   AvatarFrame,
@@ -9,7 +9,6 @@ import type {
   CreateJoinResponse,
   CustomQuizItem,
   GameId,
-  MapPin,
   PhotoFilter,
   PlaylistId,
   RoomPublicState,
@@ -19,9 +18,18 @@ import type {
 } from './shared/types';
 import { GAME_CATALOG } from './shared/constants';
 import { emitAck, getSocket, loadSession, saveSession } from './lib/socket';
-import { isMusicMuted, isSoundMuted, setMusicMode, soundFx, toggleMusicMute, toggleSoundMute } from './lib/sound';
+import {
+  getAutoMuteHidden,
+  initBackgroundMusic,
+  isMusicMuted,
+  isSoundMuted,
+  setSoundPack,
+  soundFx,
+  toggleMusicMute,
+  toggleSoundMute,
+} from './lib/sound';
 import { applyLiteModeClass, isLiteMode, toggleLiteMode } from './lib/liteMode';
-import { loadPrefs, recordGameMatch, unlockAchievement } from './lib/preferences';
+import { loadPrefs, recordGameMatch, recordRecentGame, savePrefs, unlockAchievement } from './lib/preferences';
 import { useGamepad } from './lib/gamepad';
 import { HomeScreen } from './components/HomeScreen';
 import { RulesModal } from './components/ui/RulesModal';
@@ -34,10 +42,10 @@ import { PerfectHitOverlay } from './components/ui/PerfectHitOverlay';
 import { SouvenirGalleryModal } from './components/ui/SouvenirGalleryModal';
 import { SettingsHubModal } from './components/ui/SettingsHubModal';
 import { SeasonalOverlay } from './components/ui/SeasonalOverlay';
-import { QuickPhraseBar } from './components/ui/QuickPhraseBar';
 import { TvRemoteModal } from './components/ui/TvRemoteModal';
 import { PodiumShareModal } from './components/ui/PodiumShareModal';
-import { OfflineIndicator, PWAInstallButton } from './components/ui/PWAInstallButton';
+import { OfflineIndicator } from './components/ui/PWAInstallButton';
+import { PlayerMenu } from './components/ui/PlayerMenu';
 import { ErrorBoundary } from './components/ui/ErrorBoundary';
 
 const LobbyScreen = lazy(() =>
@@ -77,14 +85,8 @@ const ThermoQuizGame = lazy(() =>
 const JustePrixGame = lazy(() =>
   import('./components/games/JustePrixGame').then((m) => ({ default: m.JustePrixGame }))
 );
-const ChronoFriseGame = lazy(() =>
-  import('./components/games/ChronoFriseGame').then((m) => ({ default: m.ChronoFriseGame }))
-);
-const OuCarteGame = lazy(() =>
-  import('./components/games/OuCarteGame').then((m) => ({ default: m.OuCarteGame }))
-);
-const ZoomMystereGame = lazy(() =>
-  import('./components/games/ZoomMystereGame').then((m) => ({ default: m.ZoomMystereGame }))
+const LoupGarouGame = lazy(() =>
+  import('./components/games/LoupGarouGame').then((m) => ({ default: m.LoupGarouGame }))
 );
 const ArcadeGamesView = lazy(() =>
   import('./components/games/ArcadeGamesView').then((m) => ({ default: m.ArcadeGamesView }))
@@ -134,6 +136,7 @@ export default function App() {
   const [muted, setMuted] = useState(() => isSoundMuted());
   const [musicMuted, setMusicMuted] = useState(() => isMusicMuted());
   const [liteMode, setLiteMode] = useState(() => isLiteMode());
+  const [localSeasonalFx, setLocalSeasonalFx] = useState(() => loadPrefs().seasonalFx);
   const [perfectTrigger, setPerfectTrigger] = useState<string | null>(null);
   const lastPerfectKeyRef = useRef<string | null>(null);
   const lastGameStartedRef = useRef<string | null>(null);
@@ -277,10 +280,29 @@ export default function App() {
     }
   }, [room?.code]);
 
-  // Apply battery-saver / lite mode class on document
+  // Apply battery-saver / lite mode class on document + sync sound pack
   useEffect(() => {
     applyLiteModeClass(liteMode);
   }, [liteMode]);
+
+  useEffect(() => {
+    const p = loadPrefs();
+    setSoundPack(p.soundPack);
+    void getAutoMuteHidden();
+  }, []);
+
+  // Keep screen awake during active game sessions
+  useEffect(() => {
+    if (!room || room.status !== 'playing') return;
+    let wakeLock: { release?: () => Promise<void> } | null = null;
+    const nav = navigator as unknown as { wakeLock?: { request: (type: 'screen') => Promise<{ release?: () => Promise<void> }> } };
+    if (nav.wakeLock?.request) {
+      nav.wakeLock.request('screen').then((lock) => { wakeLock = lock; }).catch(() => {});
+    }
+    return () => {
+      wakeLock?.release?.().catch(() => {});
+    };
+  }, [room?.status]);
 
   // Instant resume when phone unlocks or tab returns to foreground
   useEffect(() => {
@@ -304,25 +326,10 @@ export default function App() {
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [applyRoomState]);
 
-  // Ambient music mode switcher (lobby/chill vs urgent last 5 seconds)
+  // Start dual-deck crossfading background music across all views (waits for first gesture if blocked)
   useEffect(() => {
-    if (!room || room.status === 'game_over' || musicMuted) {
-      setMusicMode('off');
-      return;
-    }
-    const endsAt = room.status === 'playing' ? room.activeGame?.phaseEndsAt ?? null : null;
-    if (!endsAt || room.activeGame?.phase === 'round_result') {
-      setMusicMode('chill');
-      return;
-    }
-    const checkUrgent = () => {
-      const remaining = endsAt - (Date.now() + serverOffsetMs);
-      setMusicMode(remaining > 0 && remaining < 5500 ? 'urgent' : 'chill');
-    };
-    checkUrgent();
-    const tid = window.setInterval(checkUrgent, 400);
-    return () => window.clearInterval(tid);
-  }, [room, musicMuted, serverOffsetMs]);
+    initBackgroundMusic();
+  }, []);
 
   // Full-screen confetti + flash on personal perfect hit
   useEffect(() => {
@@ -330,10 +337,7 @@ export default function App() {
     const g = room.activeGame;
     if (
       g.gameId !== 'thermo-quiz' &&
-      g.gameId !== 'juste-prix' &&
-      g.gameId !== 'chrono-frise' &&
-      g.gameId !== 'ou-carte' &&
-      g.gameId !== 'zoom-mystere'
+      g.gameId !== 'juste-prix'
     ) {
       return;
     }
@@ -354,6 +358,7 @@ export default function App() {
       const key = `${room.code}:${room.activeGame.gameId}`;
       if (lastGameStartedRef.current !== key) {
         lastGameStartedRef.current = key;
+        recordRecentGame(room.activeGame.gameId);
         const seed = room.activeGame.gameId.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
         soundFx.gameJingle(seed);
       }
@@ -367,7 +372,14 @@ export default function App() {
         const winner = ranked[0];
         const title = GAME_CATALOG.find((g) => g.id === room.lastGameId)?.title || 'Partie';
         if (me && winner) {
-          recordGameMatch(title, winner.name, me.score, winner.id === me.id, me.stats?.perfectHits ?? 0);
+          recordGameMatch(
+            title,
+            winner.name,
+            me.score,
+            winner.id === me.id,
+            me.stats?.perfectHits ?? 0,
+            room.lastGameId || undefined,
+          );
         }
       }
     }
@@ -390,6 +402,7 @@ export default function App() {
       playerId: res.data.playerId,
       playerToken: res.data.playerToken,
     });
+    savePrefs({ lastRoomCode: res.data.roomCode });
     applyRoomState(res.data.state);
     return null;
   };
@@ -414,6 +427,7 @@ export default function App() {
       playerId: res.data.playerId,
       playerToken: res.data.playerToken,
     });
+    savePrefs({ lastRoomCode: res.data.roomCode });
     applyRoomState(res.data.state);
     return null;
   };
@@ -582,15 +596,44 @@ export default function App() {
     return res.ok ? null : res.error || 'Erreur de sauvegarde.';
   };
 
-  const handleBourseVote = async (aliasId: string) => {
-    const res = await emitAck('game:bourse:vote', { aliasId });
+  const handleBourseVote = async (aliasId: string, rating: 'cool' | 'meh' | 'nul') => {
+    const res = await emitAck('game:bourse:vote', { aliasId, rating });
     return res.ok ? null : res.error || 'Vote impossible.';
+  };
+
+  const handleQuiPrompt = async (prompt: string) => {
+    const res = await emitAck('game:qui:prompt', { prompt });
+    return res.ok ? null : res.error || 'Envoi impossible.';
   };
 
   const handleQuiVote = async (targetPlayerId: string) => {
     const res = await emitAck('game:qui:vote', { targetPlayerId });
     return res.ok ? null : res.error || 'Vote impossible.';
   };
+
+  const handleLoupNight = async (payload: { action: string; targetId?: string; targetId2?: string }) => {
+    const res = await emitAck('game:loup:night', payload);
+    return res.ok ? null : res.error || 'Action impossible.';
+  };
+
+  const handleLoupWitch = async (payload: { save?: boolean; poisonId?: string | null }) => {
+    const res = await emitAck('game:loup:witch', payload);
+    return res.ok ? null : res.error || 'Action impossible.';
+  };
+
+  const handleLoupVote = async (targetId: string) => {
+    const res = await emitAck('game:loup:vote', { targetId });
+    return res.ok ? null : res.error || 'Vote impossible.';
+  };
+
+  const handleLoupHunter = async (targetId: string) => {
+    const res = await emitAck('game:loup:hunter', { targetId });
+    return res.ok ? null : res.error || 'Tir impossible.';
+  };
+
+  const handleLoupAdvance = useCallback(() => {
+    emitAck('game:loup:advance');
+  }, []);
 
   const handleSetTeam = useCallback((playerId: string, team: TeamId) => {
     emitAck('room:set-team', { playerId, team });
@@ -610,18 +653,6 @@ export default function App() {
 
   const handlePrixGuess = useCallback((price: number) => {
     emitAck('game:prix:guess', { price });
-  }, []);
-
-  const handleChronoGuess = useCallback((year: number) => {
-    emitAck('game:chrono:guess', { year });
-  }, []);
-
-  const handleCartePin = useCallback((pin: MapPin) => {
-    emitAck('game:carte:pin', pin);
-  }, []);
-
-  const handleZoomGuess = useCallback((guess: string) => {
-    emitAck('game:zoom:guess', { guess });
   }, []);
 
   const handleArcadeAction = useCallback((value: unknown) => {
@@ -760,154 +791,128 @@ export default function App() {
   return (
     <ErrorBoundary>
     <div className="min-h-dvh overflow-x-clip bg-tabletop text-[#F1F3FA] flex flex-col">
-      {/* Compact Single-Row Header with safe-area support */}
-      <header className="sticky top-0 z-30 pt-safe bg-[#0E101E]/90 backdrop-blur-md border-b border-[#2C3354]/70">
-        <div className="h-14 px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
-        <div className="flex items-center gap-2 min-w-0">
-          <button
-            type="button"
-            onClick={() => {
-              if (room?.status === 'playing' && isHost) {
-                handleReturnLobby();
-              }
-            }}
-            className="font-display font-extrabold text-sm sm:text-lg tracking-tight text-white whitespace-nowrap shrink-0 text-left"
-          >
-            JEUX1THEODORE
-          </button>
-          {room?.tournament?.active && room.status === 'playing' && (
-            <span className="hidden sm:inline-flex items-center rounded-lg border border-[#A78BFA]/40 bg-[#A78BFA]/15 px-2 py-0.5 text-[11px] font-bold text-[#DDD6FE] whitespace-nowrap">
-              Tournoi {room.tournament.currentStage}/{room.tournament.totalStages}
-            </span>
-          )}
-        </div>
+      {/* Clean Minimal Top Bar: Brand left, Player Menu right */}
+      <header className="sticky top-0 z-30 pt-safe bg-[#0E101E]/90 backdrop-blur-md border-b border-white/[0.06]">
+        <div className="app-header-bar h-12 sm:h-14 max-w-6xl mx-auto px-3 sm:px-6 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => {
+                if (room?.status === 'playing' && isHost) {
+                  handleReturnLobby();
+                }
+              }}
+              className="font-display font-extrabold text-sm sm:text-lg tracking-tight text-white whitespace-nowrap shrink-0 text-left"
+            >
+              JEUX1THEODORE
+            </button>
+            {room?.status === 'playing' && room.activeGame && (
+              <span className="hidden md:inline text-xs font-medium text-slate-400 truncate">
+                · {GAME_CATALOG.find((g) => g.id === room.activeGame?.gameId)?.title || ''}
+              </span>
+            )}
+            {room?.tournament?.active && room.status === 'playing' && (
+              <span className="hidden sm:inline text-xs font-medium text-[#DDD6FE] whitespace-nowrap tabular-nums">
+                · Tournoi {room.tournament.currentStage}/{room.tournament.totalStages}
+              </span>
+            )}
+          </div>
 
-        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => setRulesOpen(true)}
-            className="min-h-[42px] min-w-[42px] sm:min-w-0 px-2 sm:px-3 rounded-xl hover:bg-[#202540] text-slate-300 hover:text-white text-xs sm:text-sm font-medium flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
-            aria-label="Règles du jeu"
-          >
-            <BookOpen className="w-4 h-4" />
-            <span className="hidden sm:inline">Règles</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setMusicMuted(toggleMusicMute())}
-            className={`min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl hover:bg-[#202540] transition-colors ${
-              musicMuted ? 'text-slate-500' : 'text-[#34D399]'
-            }`}
-            aria-label={musicMuted ? 'Activer la musique' : 'Couper la musique'}
-            title={musicMuted ? 'Activer la musique' : 'Couper la musique'}
-          >
-            <Music className="w-4 h-4" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setLiteMode(toggleLiteMode())}
-            className={`min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl hover:bg-[#202540] transition-colors ${
-              liteMode ? 'text-[#F5B841]' : 'text-slate-400 hover:text-white'
-            }`}
-            aria-label={liteMode ? 'Désactiver le mode éco' : 'Activer le mode éco'}
-            title={liteMode ? 'Mode éco actif' : 'Mode éco batterie'}
-          >
-            <Zap className="w-4 h-4" />
-          </button>
-
-          <PWAInstallButton compact />
-
-          <button
-            type="button"
-            onClick={() => setSettingsHubOpen(true)}
-            className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl hover:bg-[#202540] text-sky-300 hover:text-white transition-colors"
-            aria-label="Réglages, thèmes et profil"
-            title="Thèmes, profil, boutique & éditeur"
-          >
-            <Sliders className="w-4 h-4" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setMuted(toggleSoundMute())}
-            className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl hover:bg-[#202540] text-slate-300 hover:text-white transition-colors"
-            aria-label={muted ? 'Activer les sons' : 'Couper les sons'}
-            title={muted ? 'Activer les sons' : 'Couper les sons'}
-          >
-            {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-          </button>
-
-          {room && (
-            <>
-              {room.souvenirs && room.souvenirs.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setSouvenirsOpen(true)}
-                  className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl hover:bg-[#202540] text-[#A78BFA] hover:text-white transition-colors"
-                  aria-label="Album souvenirs"
-                  title="Album souvenirs"
-                >
-                  <Images className="w-4 h-4" />
-                </button>
-              )}
-
+          <div className="flex items-center gap-2 shrink-0">
+            {room && room.status === 'playing' && (
               <button
                 type="button"
                 onClick={() => setScoresOpen(true)}
-                className="min-h-[42px] min-w-[42px] sm:min-w-0 px-2.5 sm:px-3 rounded-xl bg-[#171B30] hover:bg-[#202540] border border-[#2C3354] text-slate-200 text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+                className="min-h-[38px] sm:min-h-[40px] px-2.5 sm:px-3 rounded-xl bg-[#171B30] hover:bg-[#202540] border border-white/[0.1] text-slate-200 text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
                 aria-label="Scores"
               >
-                <Trophy className="w-4 h-4 text-[#F5B841]" />
+                <Trophy className="w-3.5 h-3.5 text-[#F5B841]" />
                 <span className="hidden sm:inline">Scores</span>
               </button>
+            )}
 
-              {isHost && room.status === 'playing' && (
-                <button
-                  type="button"
-                  onClick={handleReturnLobby}
-                  className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl hover:bg-[#202540] text-slate-300 hover:text-white transition-colors"
-                  aria-label="Retourner au lobby"
-                  title="Retourner au lobby"
-                >
-                  <Home className="w-4 h-4" />
-                </button>
+            <button
+              type="button"
+              onClick={() => setMusicMuted(toggleMusicMute())}
+              aria-label={musicMuted ? 'Activer la musique' : 'Couper la musique'}
+              aria-pressed={!musicMuted}
+              title={musicMuted ? 'Activer la musique de fond' : 'Couper la musique de fond'}
+              className={`relative min-h-[38px] min-w-[38px] sm:min-h-[40px] sm:min-w-[40px] rounded-full sm:rounded-xl border flex items-center justify-center shrink-0 transition-colors ${
+                musicMuted
+                  ? 'bg-[#171B30]/70 hover:bg-[#202540] border-white/[0.08] text-slate-500'
+                  : 'bg-[#171B30]/90 hover:bg-[#202540] border-[#38BDF8]/35 text-[#38BDF8]'
+              }`}
+            >
+              <Music className="w-4 h-4" />
+              {musicMuted && (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute w-5 h-[2px] rotate-[-45deg] rounded-full bg-slate-400"
+                />
               )}
+            </button>
 
-              <button
-                type="button"
-                onClick={handleLeaveRoom}
-                className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl hover:bg-[#202540] text-slate-400 hover:text-[#FB7185] transition-colors"
-                aria-label="Quitter le salon"
-                title="Quitter le salon"
-              >
-                <LogOut className="w-4 h-4" />
-              </button>
-            </>
-          )}
-        </div>
+            <PlayerMenu
+              me={room?.players.find((p) => p.id === room.myPlayerId)}
+              roomCode={room?.code}
+              inRoom={Boolean(room)}
+              isHost={isHost}
+              isPlaying={room?.status === 'playing'}
+              hasSouvenirs={Boolean(room?.souvenirs && room.souvenirs.length > 0)}
+              muted={muted}
+              musicMuted={musicMuted}
+              liteMode={liteMode}
+              onToggleMuted={() => setMuted(toggleSoundMute())}
+              onToggleMusic={() => setMusicMuted(toggleMusicMute())}
+              onToggleLiteMode={() => setLiteMode(toggleLiteMode())}
+              onOpenSettingsHub={() => setSettingsHubOpen(true)}
+              onOpenRules={() => setRulesOpen(true)}
+              onOpenScores={() => setScoresOpen(true)}
+              onOpenSouvenirs={() => setSouvenirsOpen(true)}
+              onEnterTv={handleEnterTv}
+              onOpenRemote={() => setRemoteOpen(true)}
+              onReturnLobby={handleReturnLobby}
+              onLeaveRoom={handleLeaveRoom}
+            />
+          </div>
         </div>
       </header>
 
-      {/* Reconnection / Notice Toast */}
-      <AnimatePresence>
-        {(disconnected || notice) && (
-          <motion.div
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            className="fixed top-[calc(4rem+env(safe-area-inset-top))] left-1/2 -translate-x-1/2 z-40 px-4 py-2.5 rounded-xl bg-[#202540] border border-[#F5B841]/50 text-xs sm:text-sm font-medium text-white shadow-xl max-w-[92vw] text-center"
-          >
-            {disconnected
-              ? 'Connexion perdue — reconnexion automatique en cours...'
-              : notice?.message}
-          </motion.div>
+      {/* Non-overlapping stacked top notifications (reconnect / notice / pause) */}
+      <div className="pointer-events-none fixed top-[calc(3.25rem+env(safe-area-inset-top))] sm:top-[calc(3.75rem+env(safe-area-inset-top))] inset-x-3 z-40 flex flex-col items-center gap-2">
+        <AnimatePresence>
+          {(disconnected || notice) && (
+            <motion.div
+              initial={{ opacity: 0, y: -10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
+              className="pointer-events-auto px-4 py-2 rounded-xl bg-[#202540]/95 border border-[#F5B841]/50 text-xs sm:text-sm font-medium text-white shadow-xl max-w-[92vw] text-center backdrop-blur-md"
+            >
+              {disconnected
+                ? 'Connexion perdue — reconnexion automatique en cours...'
+                : notice?.message}
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {room?.pauseBreak?.active && (
+          <div className="pointer-events-auto flex items-center justify-center gap-3 rounded-2xl border border-amber-400/50 bg-[#1B1F3A]/95 px-4 py-2.5 text-center text-xs sm:text-sm font-bold text-amber-100 shadow-2xl backdrop-blur-md max-w-md w-full">
+            <span className="truncate">☕ {room.pauseBreak.label || 'Pause en cours…'}</span>
+            {isHost && (
+              <button
+                type="button"
+                onClick={() => handleSetPause(false)}
+                className="shrink-0 rounded-lg bg-emerald-400 px-2.5 py-1 text-xs font-black text-slate-950"
+              >
+                Reprendre
+              </button>
+            )}
+          </div>
         )}
-      </AnimatePresence>
+      </div>
 
       {/* Main Content */}
-      <main className="flex-1 flex flex-col">
+      <main className="flex-1 flex flex-col min-h-0">
         {booting ? (
           <div className="flex-1 flex items-center justify-center p-8 text-sm text-slate-400">
             Chargement du salon...
@@ -949,6 +954,10 @@ export default function App() {
               onKickPlayer={handleKickPlayer}
               onApplyPlaylist={handleApplyPlaylist}
               onOpenRemote={() => setRemoteOpen(true)}
+              onOpenRulesForGame={(gameId) => {
+                savePrefs({ lastRulesGameId: gameId });
+                setRulesOpen(true);
+              }}
             />
           </Suspense>
         ) : room.status === 'game_over' ? (
@@ -975,6 +984,7 @@ export default function App() {
             onOpenShare={() => setShareOpen(true)}
           />
         ) : room.activeGame ? (
+          <ErrorBoundary onReturnLobby={isHost ? handleReturnLobby : undefined}>
           <Suspense
             fallback={
               <div className="flex-1 flex items-center justify-center p-8 text-sm text-slate-400">
@@ -1027,6 +1037,7 @@ export default function App() {
                 myPlayerId={room.myPlayerId}
                 isHost={isHost}
                 serverOffsetMs={serverOffsetMs}
+                onSubmitPrompt={handleQuiPrompt}
                 onVote={handleQuiVote}
                 onNextRound={handleNextRound}
               />
@@ -1077,35 +1088,19 @@ export default function App() {
                 onNextRound={handleNextRound}
                 onVoteSkip={handleVoteSkip}
               />
-            ) : room.activeGame.gameId === 'chrono-frise' ? (
-              <ChronoFriseGame
-                room={room}
+            ) : room.activeGame.gameId === 'loup-garou' ? (
+              <LoupGarouGame
                 game={room.activeGame}
+                players={room.players}
+                myPlayerId={room.myPlayerId}
                 isHost={isHost}
                 serverOffsetMs={serverOffsetMs}
-                onSubmitGuess={handleChronoGuess}
-                onNextRound={handleNextRound}
-                onVoteSkip={handleVoteSkip}
-              />
-            ) : room.activeGame.gameId === 'ou-carte' ? (
-              <OuCarteGame
-                room={room}
-                game={room.activeGame}
-                isHost={isHost}
-                serverOffsetMs={serverOffsetMs}
-                onSubmitPin={handleCartePin}
-                onNextRound={handleNextRound}
-                onVoteSkip={handleVoteSkip}
-              />
-            ) : room.activeGame.gameId === 'zoom-mystere' ? (
-              <ZoomMystereGame
-                room={room}
-                game={room.activeGame}
-                isHost={isHost}
-                serverOffsetMs={serverOffsetMs}
-                onSubmitGuess={handleZoomGuess}
-                onNextRound={handleNextRound}
-                onVoteSkip={handleVoteSkip}
+                onNightAction={handleLoupNight}
+                onWitchAction={handleLoupWitch}
+                onDayVote={handleLoupVote}
+                onHunterShoot={handleLoupHunter}
+                onAdvancePhase={handleLoupAdvance}
+                onPlayAgain={handleNextRound}
               />
             ) : (
               <ArcadeGamesView
@@ -1118,10 +1113,8 @@ export default function App() {
                 onVoteSkip={handleVoteSkip}
               />
             )}
-            <div className="px-3 sm:px-6 pb-2 max-w-4xl mx-auto w-full">
-              <QuickPhraseBar onSendPhrase={handleSendChat} onApplause={handleApplause} />
-            </div>
           </Suspense>
+          </ErrorBoundary>
         ) : null}
       </main>
 
@@ -1172,22 +1165,8 @@ export default function App() {
               onVoteMvp={handleVoteMvp}
             />
           )}
-          {room.pauseBreak?.active && (
-            <div className="fixed inset-x-3 top-16 z-40 rounded-2xl border border-amber-400/50 bg-[#1B1F3A]/95 px-4 py-3 text-center text-sm font-bold text-amber-100 shadow-2xl">
-              ☕ {room.pauseBreak.label || 'Pause en cours…'}
-              {isHost && (
-                <button
-                  type="button"
-                  onClick={() => handleSetPause(false)}
-                  className="ml-3 rounded-lg bg-emerald-400 px-2.5 py-1 text-xs font-black text-slate-950"
-                >
-                  Reprendre
-                </button>
-              )}
-            </div>
-          )}
           {room.audiencePoll?.active && (
-            <div className="fixed bottom-16 right-3 z-40 w-64 rounded-2xl border border-sky-400/50 bg-[#141729]/95 p-3 shadow-2xl">
+            <div className="fixed bottom-[calc(4.35rem+env(safe-area-inset-bottom))] left-3 z-40 w-56 sm:w-64 rounded-2xl border border-sky-400/50 bg-[#141729]/95 p-3 shadow-2xl backdrop-blur-md">
               <p className="text-[11px] font-bold uppercase tracking-wider text-sky-300 mb-2">
                 Vote du prochain jeu
               </p>
@@ -1212,27 +1191,9 @@ export default function App() {
             </div>
           )}
           <ReactionsOverlay
-            offsetBottom={
-              (room.status === 'lobby' && isHost) ||
-              (room.status === 'playing' &&
-                (room.activeGame?.gameId === 'mega-bourse' ||
-                  room.activeGame?.gameId === 'thermo-quiz' ||
-                  room.activeGame?.gameId === 'juste-prix' ||
-                  room.activeGame?.gameId === 'chrono-frise' ||
-                  room.activeGame?.gameId === 'ou-carte' ||
-                  (room.activeGame?.gameId === 'zoom-mystere' &&
-                    room.activeGame.phase === 'round_result') ||
-                  (room.activeGame?.gameId === 'spectre' &&
-                    ((room.activeGame.phase === 'guessing' &&
-                      room.activeGame.voyantId !== room.myPlayerId) ||
-                      (room.activeGame.phase === 'round_result' && isHost))) ||
-                  (room.activeGame?.gameId === 'qui-de-nous' &&
-                    room.activeGame.phase === 'round_result' &&
-                    isHost) ||
-                  (room.activeGame?.gameId === 'faux-artiste' &&
-                    room.activeGame.phase === 'round_result' &&
-                    isHost)))
-            }
+            offsetBottom={room.status === 'playing' || (room.status === 'lobby' && isHost)}
+            onSendPhrase={room.status === 'playing' ? handleSendChat : undefined}
+            onApplause={room.status === 'playing' ? handleApplause : undefined}
           />
         </>
       )}
@@ -1241,7 +1202,10 @@ export default function App() {
         <SettingsHubModal
           room={room}
           isHost={isHost}
-          onClose={() => setSettingsHubOpen(false)}
+          onClose={() => {
+            setSettingsHubOpen(false);
+            setLocalSeasonalFx(loadPrefs().seasonalFx);
+          }}
           onUpdateSettings={handleUpdateSettings}
           onApplyPlaylist={handleApplyPlaylist}
           onImportQuizzes={handleImportQuizzes}
@@ -1249,7 +1213,7 @@ export default function App() {
         />
       )}
 
-      <SeasonalOverlay effect={room?.settings.seasonalFx && room.settings.seasonalFx !== 'none' ? room.settings.seasonalFx : loadPrefs().seasonalFx} />
+      <SeasonalOverlay effect={room?.settings.seasonalFx && room.settings.seasonalFx !== 'none' ? room.settings.seasonalFx : localSeasonalFx} />
       <OfflineIndicator />
     </div>
     </ErrorBoundary>

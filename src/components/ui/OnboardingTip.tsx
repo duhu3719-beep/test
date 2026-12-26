@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { HelpCircle, X } from 'lucide-react';
 import { GAME_ONBOARDING_TIPS } from '../../shared/arcadeConstants';
 import { loadPrefs, markTipSeen } from '../../lib/preferences';
@@ -13,6 +13,10 @@ export function OnboardingTip({ gameId }: OnboardingTipProps) {
     if (!tip) return true;
     return loadPrefs().seenTips.includes(gameId);
   });
+
+  useEffect(() => {
+    setDismissed(!tip || loadPrefs().seenTips.includes(gameId));
+  }, [gameId, tip]);
 
   if (!tip || dismissed) return null;
 

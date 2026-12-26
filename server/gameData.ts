@@ -1,4 +1,4 @@
-import type { SpectreScale } from '../src/shared/types';
+import type { SpectreScale } from '../src/shared/types.ts';
 
 export interface WordPair {
   theme: string;

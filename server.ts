@@ -122,7 +122,23 @@ async function bootstrap() {
       if (typeof cb === 'function') cb(res);
     };
 
+    const rateBuckets = new Map<string, { count: number; resetAt: number }>();
+    const allowEvent = (key: string, max: number, windowMs: number): boolean => {
+      const now = Date.now();
+      const b = rateBuckets.get(key);
+      if (!b || now > b.resetAt) {
+        rateBuckets.set(key, { count: 1, resetAt: now + windowMs });
+        return true;
+      }
+      if (b.count >= max) return false;
+      b.count++;
+      return true;
+    };
+
     socket.on('room:create', (payload, cb) => {
+      if (!allowEvent('create', 6, 30_000)) {
+        return safeAck(cb, { ok: false, error: 'Trop de créations rapides. Patiente quelques secondes.' });
+      }
       const result = engine.createRoom(socket.id, payload || {});
       if (!result.ok) {
         return safeAck(cb, { ok: false, error: result.error });
@@ -131,6 +147,9 @@ async function bootstrap() {
     });
 
     socket.on('room:join', (payload, cb) => {
+      if (!allowEvent('join', 15, 20_000)) {
+        return safeAck(cb, { ok: false, error: 'Trop de tentatives. Patiente un instant.' });
+      }
       const result = engine.joinRoom(socket.id, payload || {});
       if (!result.ok) {
         return safeAck(cb, { ok: false, error: result.error });
@@ -201,10 +220,16 @@ async function bootstrap() {
     });
 
     socket.on('room:reaction', (payload: { emoji?: unknown }, cb) => {
+      if (!allowEvent('reaction', 8, 4_000)) {
+        return safeAck(cb, { ok: false, error: 'Doucement sur les réactions !' });
+      }
       safeAck(cb, engine.sendReaction(socket.id, payload?.emoji));
     });
 
     socket.on('room:chat', (payload: { text?: unknown }, cb) => {
+      if (!allowEvent('chat', 6, 6_000)) {
+        return safeAck(cb, { ok: false, error: 'Trop de messages envoyés en même temps.' });
+      }
       safeAck(cb, engine.sendLobbyChat(socket.id, payload?.text));
     });
 
@@ -279,8 +304,15 @@ async function bootstrap() {
       safeAck(cb, engine.bourseStartVoting(socket.id));
     });
 
-    socket.on('game:bourse:vote', (payload: { aliasId?: string }, cb) => {
-      safeAck(cb, engine.bourseCastVote(socket.id, String(payload?.aliasId || '')));
+    socket.on('game:bourse:vote', (payload: { aliasId?: string; rating?: string }, cb) => {
+      safeAck(
+        cb,
+        engine.bourseRateCurrent(
+          socket.id,
+          String(payload?.aliasId || ''),
+          String(payload?.rating || '')
+        )
+      );
     });
 
     socket.on('game:bourse:reveal-next', (cb) => {
@@ -288,6 +320,10 @@ async function bootstrap() {
     });
 
     // Game 4: Qui de nous ?
+    socket.on('game:qui:prompt', (payload: { prompt?: unknown }, cb) => {
+      safeAck(cb, engine.quiSubmitPrompt(socket.id, payload?.prompt));
+    });
+
     socket.on('game:qui:vote', (payload: { targetPlayerId?: string }, cb) => {
       safeAck(cb, engine.quiCastVote(socket.id, String(payload?.targetPlayerId || '')));
     });
@@ -341,22 +377,28 @@ async function bootstrap() {
       safeAck(cb, engine.prixSubmitGuess(socket.id, payload?.price));
     });
 
-    // Game 10: Chrono-Frise
-    socket.on('game:chrono:guess', (payload: { year?: unknown }, cb) => {
-      safeAck(cb, engine.chronoSubmitGuess(socket.id, payload?.year));
+    // Game 10: Loup-Garou
+    socket.on('game:loup:night', (payload: { action?: unknown; targetId?: unknown; targetId2?: unknown }, cb) => {
+      safeAck(cb, engine.loupNightAction(socket.id, payload || {}));
     });
 
-    // Game 11: C'est où sur la carte ?
-    socket.on('game:carte:pin', (payload: { lat?: unknown; lng?: unknown }, cb) => {
-      safeAck(cb, engine.carteSubmitPin(socket.id, payload?.lat, payload?.lng));
+    socket.on('game:loup:witch', (payload: { save?: unknown; poisonId?: unknown }, cb) => {
+      safeAck(cb, engine.loupWitchAction(socket.id, payload || {}));
     });
 
-    // Game 12: Zoom Mystère
-    socket.on('game:zoom:guess', (payload: { guess?: unknown }, cb) => {
-      safeAck(cb, engine.zoomSubmitGuess(socket.id, payload?.guess));
+    socket.on('game:loup:vote', (payload: { targetId?: unknown }, cb) => {
+      safeAck(cb, engine.loupDayVote(socket.id, payload?.targetId));
     });
 
-    // 20 nouveaux mini-jeux d'arcade
+    socket.on('game:loup:hunter', (payload: { targetId?: unknown }, cb) => {
+      safeAck(cb, engine.loupHunterShoot(socket.id, payload?.targetId));
+    });
+
+    socket.on('game:loup:advance', (cb) => {
+      safeAck(cb, engine.loupAdvancePhase(socket.id));
+    });
+
+    // Mini-jeux d'arcade
     socket.on('game:arcade:action', (payload: { value?: unknown }, cb) => {
       safeAck(cb, engine.submitArcadeAction(socket.id, payload?.value));
     });

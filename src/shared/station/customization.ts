@@ -1,4 +1,4 @@
-import type { StationColorDef, StationColorId, StationSettings, StationSkinDef, StationSkinId } from './types';
+import type { StationColorDef, StationColorId, StationSettings, StationSkinDef, StationSkinId } from './types.ts';
 
 // Exact 4x4 grid = 16 distinct colors
 export const STATION_COLORS: ReadonlyArray<StationColorDef> = [

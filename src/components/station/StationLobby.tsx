@@ -137,11 +137,17 @@ export function StationLobby({
 
         {/* Navigation Tabs */}
         <div className="shrink-0 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-2xl bg-[#171B30] border border-[#2C3354]">
+          <div
+            role="tablist"
+            aria-label="Sections du salon Station Zéro"
+            className="flex items-center gap-1.5 p-1 rounded-2xl bg-[#171B30] border border-[#2C3354] max-w-full overflow-x-auto no-scrollbar"
+          >
             <button
               type="button"
+              role="tab"
+              aria-selected={tab === 'players'}
               onClick={() => setTab('players')}
-              className={`min-h-[38px] px-3.5 rounded-xl text-xs sm:text-sm font-bold transition whitespace-nowrap ${
+              className={`min-h-[38px] px-3.5 rounded-xl text-xs sm:text-sm font-bold transition whitespace-nowrap shrink-0 ${
                 tab === 'players' ? 'bg-[#38BDF8] text-[#0B1024]' : 'text-slate-300 hover:text-white'
               }`}
             >
@@ -149,8 +155,10 @@ export function StationLobby({
             </button>
             <button
               type="button"
+              role="tab"
+              aria-selected={tab === 'custom'}
               onClick={() => setTab('custom')}
-              className={`min-h-[38px] px-3.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1.5 transition whitespace-nowrap ${
+              className={`min-h-[38px] px-3.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1.5 transition whitespace-nowrap shrink-0 ${
                 tab === 'custom' ? 'bg-[#FACC15] text-[#0B1024]' : 'text-slate-300 hover:text-white'
               }`}
             >
@@ -159,8 +167,10 @@ export function StationLobby({
             </button>
             <button
               type="button"
+              role="tab"
+              aria-selected={tab === 'settings'}
               onClick={() => setTab('settings')}
-              className={`min-h-[38px] px-3.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1.5 transition whitespace-nowrap ${
+              className={`min-h-[38px] px-3.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1.5 transition whitespace-nowrap shrink-0 ${
                 tab === 'settings' ? 'bg-[#FF6B57] text-[#0B1024]' : 'text-slate-300 hover:text-white'
               }`}
             >
@@ -363,6 +373,7 @@ export function StationLobby({
                       <button
                         key={d}
                         type="button"
+                        aria-pressed={state.settings.killDistance === d}
                         disabled={!isHost}
                         onClick={() => onUpdateSettings({ killDistance: d })}
                         className={`min-h-[34px] rounded-lg text-[11px] font-bold transition ${
@@ -438,6 +449,7 @@ export function StationLobby({
                   </div>
                   <button
                     type="button"
+                    aria-pressed={state.settings.confirmEjects}
                     disabled={!isHost}
                     onClick={() => onUpdateSettings({ confirmEjects: !state.settings.confirmEjects })}
                     className={`min-h-[38px] px-4 rounded-xl text-xs font-bold transition whitespace-nowrap shrink-0 ${
@@ -460,6 +472,7 @@ export function StationLobby({
                   </div>
                   <button
                     type="button"
+                    aria-pressed={state.settings.enableSpecialRoles}
                     disabled={!isHost}
                     onClick={() => onUpdateSettings({ enableSpecialRoles: !state.settings.enableSpecialRoles })}
                     className={`min-h-[38px] px-4 rounded-xl text-xs font-bold transition whitespace-nowrap shrink-0 ${

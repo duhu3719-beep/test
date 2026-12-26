@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Volume2, Send, CheckCircle2, Zap, Scale, Sparkles } from 'lucide-react';
+import { CheckCircle2, Zap, Scale, Sparkles } from 'lucide-react';
 import type { ArcadeGamePublicState, RoomPublicState } from '../../shared/types';
 import { soundFx } from '../../lib/sound';
 import { speakFrench } from '../../lib/tts';
 import { TimerBar } from '../ui/TimerBar';
 import { SkipResultButton } from '../ui/SkipResultButton';
+import { GameActionDock } from '../ui/GameActionDock';
 import { OnboardingTip } from '../ui/OnboardingTip';
 
 interface ArcadeGamesViewProps {
@@ -26,16 +27,9 @@ export function ArcadeGamesView({
   onNextRound,
   onVoteSkip,
 }: ArcadeGamesViewProps) {
-  const [textInput, setTextInput] = useState('');
-  const [numVal, setNumVal] = useState(25);
   const [codeGuess, setCodeGuess] = useState<number[]>([0, 1, 2, 3]);
-  const [mathIdx, setMathIdx] = useState(0);
-  const [mathInput, setMathInput] = useState('');
-  const [mathScore, setMathScore] = useState(0);
-  const [mathCombo, setMathCombo] = useState(0);
   const [nowMs, setNowMs] = useState(() => Date.now() + serverOffsetMs);
   const [weightVal, setWeightVal] = useState(500);
-  const [bidVal, setBidVal] = useState(2);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const strokesRef = useRef<Array<Array<{ x: number; y: number }>>>([]);
   const drawingRef = useRef(false);
@@ -44,32 +38,20 @@ export function ArcadeGamesView({
   const isResult = game.phase === 'round_result';
 
   useEffect(() => {
-    setTextInput('');
-    setMathIdx(0);
-    setMathInput('');
-    setMathScore(0);
-    setMathCombo(0);
     strokesRef.current = [];
     if (game.gameId === 'juste-poids') {
       const maxG = Number(game.data.maxGrams || 2000);
       setWeightVal(Math.round(maxG * 0.4));
     }
-    if (game.prompt && game.gameId !== 'emoji-film') {
+    if (game.prompt) {
       speakFrench(game.prompt);
-    }
-    if (game.gameId === 'blind-test' && Array.isArray(game.data.notes)) {
-      soundFx.playSynthMelody(game.data.notes as number[]);
-    }
-    if (game.gameId === 'chasse-au-son') {
-      soundFx.playStereoPing(Number(game.data.pan || 0), Number(game.data.freq || 520));
     }
   }, [game.gameId, game.round, game.prompt, game.data]);
 
   useEffect(() => {
     if (
       game.gameId !== 'duel-reflexes' &&
-      game.gameId !== 'memoire-flash' &&
-      game.gameId !== 'estimation-express'
+      game.gameId !== 'memoire-flash'
     ) {
       return;
     }
@@ -105,7 +87,7 @@ export function ArcadeGamesView({
     const nx = (e.clientX - rect.left) / rect.width;
     const ny = (e.clientY - rect.top) / rect.height;
     cur.push({ x: nx, y: ny });
-    // In pictionary-relais, show strokes; in dessin-aveugle, keep canvas invisible!
+    // pictionary-relais live stroke drawing
     if (game.gameId === 'pictionary-relais' && canvasRef.current) {
       const ctx = canvasRef.current.getContext('2d');
       if (ctx) {
@@ -137,7 +119,7 @@ export function ArcadeGamesView({
           type="button"
           disabled={submitted || isResult}
           onClick={() => onAction('tap')}
-          className={`w-full min-h-[260px] rounded-3xl border-4 font-display text-4xl sm:text-5xl font-extrabold flex flex-col items-center justify-center gap-3 transition active:scale-[0.98] ${
+          className={`w-full h-[40vh] min-h-[180px] max-h-[300px] rounded-3xl border-4 font-display text-3xl sm:text-5xl font-extrabold flex flex-col items-center justify-center gap-3 transition active:scale-[0.98] ${
             isResult
               ? 'bg-[#171B30] border-[#34D399] text-white'
               : submitted
@@ -159,52 +141,7 @@ export function ArcadeGamesView({
       );
     }
 
-    if (game.gameId === 'mot-interdit') {
-      const forbidden = (game.data.forbidden as string[]) || [];
-      const isSpeaker = game.data.speakerId === room.myPlayerId;
-      return (
-        <div className="space-y-4 text-center">
-          <div className="rounded-2xl bg-[#0E101E] border border-[#2C3354] p-4 space-y-2">
-            <p className="text-xs font-bold uppercase tracking-wider text-[#FB923C]">
-              {isSpeaker ? 'Tu es le conteur !' : 'Surveille les mots tabous !'}
-            </p>
-            <div className="flex flex-wrap justify-center gap-2">
-              {forbidden.map((f) => (
-                <span key={f} className="px-3 py-1 rounded-xl bg-[#EF4444]/20 border border-[#EF4444]/50 text-[#FCA5A5] font-bold text-sm">
-                  🚫 {f}
-                </span>
-              ))}
-            </div>
-          </div>
-          {!isResult && (
-            <div className="grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => {
-                  soundFx.errorBuzz();
-                  onAction('buzz');
-                }}
-                className="min-h-[54px] rounded-2xl bg-[#EF4444] text-white font-extrabold text-sm"
-              >
-                🚨 Buzzer Tabou !
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  soundFx.bullseye();
-                  onAction('found');
-                }}
-                className="min-h-[54px] rounded-2xl bg-[#34D399] text-[#052E16] font-extrabold text-sm"
-              >
-                ✅ Mot trouvé !
-              </button>
-            </div>
-          )}
-        </div>
-      );
-    }
-
-    if (game.gameId === 'dessin-aveugle' || game.gameId === 'pictionary-relais') {
+    if (game.gameId === 'pictionary-relais') {
       const revealed = (game.data.revealedDrawings as Record<string, Array<Array<{ x: number; y: number }>>>) || null;
       if (isResult && revealed) {
         return (
@@ -258,49 +195,9 @@ export function ArcadeGamesView({
       );
     }
 
-    if (game.gameId === 'blind-test') {
-      const notes = (game.data.notes as number[]) || [];
+    if (game.gameId === 'tu-preferes') {
       return (
         <div className="space-y-4">
-          <button
-            type="button"
-            onClick={() => soundFx.playSynthMelody(notes)}
-            className="w-full min-h-[56px] rounded-2xl bg-[#22D3EE]/15 border-2 border-[#22D3EE]/60 text-[#67E8F9] font-extrabold flex items-center justify-center gap-2"
-          >
-            <Volume2 className="w-5 h-5" />
-            Réécouter la mélodie synthé
-          </button>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            {(game.options || []).map((opt) => (
-              <button
-                key={opt}
-                type="button"
-                disabled={submitted || isResult}
-                onClick={() => onAction(opt)}
-                className={`min-h-[52px] px-4 rounded-2xl border-2 font-bold text-sm transition ${
-                  isResult && opt === game.revealedAnswer
-                    ? 'bg-[#34D399]/20 border-[#34D399] text-[#6EE7B7]'
-                    : game.myAnswer === opt
-                      ? 'bg-[#202540] border-[#F5B841] text-white'
-                      : 'bg-[#0E101E] border-[#2C3354] text-slate-200 hover:border-[#22D3EE]'
-                }`}
-              >
-                {opt}
-              </button>
-            ))}
-          </div>
-        </div>
-      );
-    }
-
-    if (game.gameId === 'vrai-intox' || game.gameId === 'tu-preferes' || game.gameId === 'bataille-ratios' || game.gameId === 'emoji-film') {
-      return (
-        <div className="space-y-4">
-          {game.gameId === 'emoji-film' && (
-            <div className="text-center text-6xl sm:text-7xl py-4 rounded-3xl bg-[#0E101E] border border-[#2C3354]">
-              {game.prompt}
-            </div>
-          )}
           <div className={`grid gap-3 ${(game.options?.length || 0) === 2 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1 sm:grid-cols-2'}`}>
             {(game.options || []).map((opt) => (
               <button
@@ -354,111 +251,6 @@ export function ArcadeGamesView({
       );
     }
 
-    if (game.gameId === 'intrus-visuel') {
-      const left = (game.data.leftGrid as string[]) || [];
-      const right = (game.data.rightGrid as string[]) || [];
-      return (
-        <div className="grid grid-cols-2 gap-3 max-w-lg mx-auto">
-          <div className="grid grid-cols-4 gap-1 p-2 rounded-2xl bg-[#0E101E] border border-[#2C3354]">
-            {left.map((s, i) => (
-              <div key={i} className="aspect-square flex items-center justify-center text-lg sm:text-xl rounded-lg bg-[#171B30]">
-                {s}
-              </div>
-            ))}
-          </div>
-          <div className="grid grid-cols-4 gap-1 p-2 rounded-2xl bg-[#0E101E] border-2 border-[#FB7185]/60">
-            {right.map((s, i) => (
-              <button
-                key={i}
-                type="button"
-                disabled={submitted || isResult}
-                onClick={() => onAction(i)}
-                className={`aspect-square flex items-center justify-center text-lg sm:text-xl rounded-lg transition ${
-                  game.myAnswer === i ? 'bg-[#F5B841] text-[#0E101E]' : 'bg-[#171B30] hover:bg-[#2A3154]'
-                }`}
-              >
-                {s}
-              </button>
-            ))}
-          </div>
-        </div>
-      );
-    }
-
-    if (game.gameId === 'estimation-express') {
-      const hideAt = Number(game.data.hideAt || 0);
-      const visible = nowMs < hideAt || isResult;
-      const dots = (game.data.dots as Array<{ x: number; y: number; s: number }>) || [];
-      return (
-        <div className="space-y-4">
-          <div className="relative h-48 rounded-2xl bg-[#0E101E] border border-[#2C3354] overflow-hidden flex items-center justify-center">
-            {visible ? (
-              dots.map((d, i) => (
-                <span
-                  key={i}
-                  className="absolute text-[#F5B841]"
-                  style={{ left: `${d.x}%`, top: `${d.y}%`, fontSize: `${d.s}px` }}
-                >
-                  ★
-                </span>
-              ))
-            ) : (
-              <p className="text-slate-400 font-bold">Nuée masquée ! Combien y en avait-il ?</p>
-            )}
-          </div>
-          {!isResult && !submitted && (
-            <div className="flex items-center gap-3">
-              <input
-                type="range"
-                min={5}
-                max={60}
-                value={numVal}
-                onChange={(e) => setNumVal(Number(e.target.value))}
-                className="spectre-slider flex-1"
-              />
-              <span className="font-mono text-2xl font-extrabold text-[#F5B841] w-12 text-right tabular-nums">{numVal}</span>
-              <button
-                type="button"
-                onClick={() => onAction(numVal)}
-                className="min-h-[44px] px-4 rounded-xl bg-[#34D399] text-[#052E16] font-extrabold text-sm"
-              >
-                OK
-              </button>
-            </div>
-          )}
-        </div>
-      );
-    }
-
-    if (game.gameId === 'encheres-blanches') {
-      return (
-        <div className="space-y-4 text-center">
-          <p className="font-display text-5xl font-extrabold text-[#FACC15] tabular-nums">{bidVal} pts</p>
-          <input
-            type="range"
-            min={0}
-            max={5}
-            step={1}
-            value={bidVal}
-            onChange={(e) => {
-              setBidVal(Number(e.target.value));
-              soundFx.stepTick(Number(e.target.value) / 5);
-            }}
-            className="spectre-slider max-w-md mx-auto block"
-          />
-          {!submitted && !isResult && (
-            <button
-              type="button"
-              onClick={() => onAction(bidVal)}
-              className="min-h-[48px] px-6 rounded-2xl bg-[#FACC15] text-[#0E101E] font-extrabold"
-            >
-              Miser en secret
-            </button>
-          )}
-        </div>
-      );
-    }
-
     if (game.gameId === 'juste-poids') {
       const maxG = Number(game.data.maxGrams || 2000);
       return (
@@ -488,41 +280,6 @@ export function ArcadeGamesView({
               Valider ce poids
             </button>
           )}
-        </div>
-      );
-    }
-
-    if (game.gameId === 'chasse-au-son') {
-      const targetCell = typeof game.data.targetCell === 'number' ? game.data.targetCell : null;
-      return (
-        <div className="space-y-4">
-          <button
-            type="button"
-            onClick={() => soundFx.playStereoPing(Number(game.data.pan || 0), Number(game.data.freq || 520))}
-            className="w-full min-h-[50px] rounded-2xl bg-[#10B981]/15 border-2 border-[#10B981]/50 text-[#6EE7B7] font-extrabold flex items-center justify-center gap-2"
-          >
-            <Volume2 className="w-5 h-5" />
-            Rejouer le bip stéréo
-          </button>
-          <div className="grid grid-cols-3 gap-2.5 max-w-xs mx-auto">
-            {Array.from({ length: 9 }).map((_, idx) => (
-              <button
-                key={idx}
-                type="button"
-                disabled={submitted || isResult}
-                onClick={() => onAction(idx)}
-                className={`aspect-square rounded-2xl border-2 font-mono font-extrabold text-sm transition ${
-                  isResult && targetCell === idx
-                    ? 'bg-[#34D399] border-white text-[#052E16]'
-                    : game.myAnswer === idx
-                      ? 'bg-[#202540] border-[#F5B841] text-white'
-                      : 'bg-[#0E101E] border-[#2C3354] text-slate-400 hover:border-[#10B981]'
-                }`}
-              >
-                {idx + 1}
-              </button>
-            ))}
-          </div>
         </div>
       );
     }
@@ -563,112 +320,42 @@ export function ArcadeGamesView({
       );
     }
 
-    if (game.gameId === 'sprint-calcul') {
-      const problems = (game.data.problems as Array<{ q: string; a: number }>) || [];
-      const cur = problems[mathIdx % Math.max(1, problems.length)];
-      const handleCalc = (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!cur) return;
-        if (Number(mathInput) === cur.a) {
-          const nextCombo = mathCombo + 1;
-          const nextScore = mathScore + 1 + (nextCombo >= 3 ? 1 : 0);
-          setMathCombo(nextCombo);
-          setMathScore(nextScore);
-          soundFx.pointGain(nextCombo);
-          onAction(nextScore);
-        } else {
-          setMathCombo(0);
-          soundFx.errorBuzz();
-        }
-        setMathInput('');
-        setMathIdx((i) => i + 1);
-      };
-      return (
-        <div className="space-y-4 text-center">
-          <div className="flex justify-center gap-4 text-xs font-bold">
-            <span className="text-[#34D399]">Score : {mathScore}</span>
-            <span className="text-[#F5B841]">Combo : ×{Math.max(1, mathCombo)}</span>
-          </div>
-          {!isResult && cur && (
-            <>
-              <p className="font-mono text-5xl font-extrabold text-white">{cur.q} = ?</p>
-              <form onSubmit={handleCalc} className="flex gap-2 max-w-xs mx-auto">
-                <input
-                  type="number"
-                  value={mathInput}
-                  onChange={(e) => setMathInput(e.target.value)}
-                  placeholder="Réponse"
-                  autoFocus
-                  className="flex-1 min-h-[48px] px-4 rounded-xl bg-[#0E101E] border-2 border-[#2C3354] text-center font-mono text-xl font-bold text-white"
-                />
-                <button type="submit" className="min-w-[56px] rounded-xl bg-[#06B6D4] text-[#052E16] font-extrabold">
-                  OK
-                </button>
-              </form>
-            </>
-          )}
-        </div>
-      );
-    }
-
-    // top5-cache, cascade-mots, longueur-onde
-    return (
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!textInput.trim() || submitted || isResult) return;
-          onAction(textInput.trim());
-        }}
-        className="flex gap-2 max-w-md mx-auto"
-      >
-        <input
-          type="text"
-          value={textInput}
-          disabled={submitted || isResult}
-          onChange={(e) => setTextInput(e.target.value)}
-          placeholder="Tape ta réponse…"
-          className="flex-1 min-h-[50px] px-4 rounded-2xl bg-[#0E101E] border-2 border-[#2C3354] text-white font-semibold focus:border-[#38BDF8] focus:outline-none"
-        />
-        <button
-          type="submit"
-          disabled={submitted || isResult || !textInput.trim()}
-          className="min-w-[54px] rounded-2xl bg-[#34D399] disabled:opacity-45 text-[#052E16] flex items-center justify-center"
-        >
-          <Send className="w-5 h-5" />
-        </button>
-      </form>
-    );
+    return null;
   };
 
   return (
-    <div className="flex-1 flex flex-col max-w-3xl mx-auto w-full p-3 sm:p-5 gap-3">
+    <div className="flex-1 flex flex-col max-w-3xl mx-auto w-full px-3 pt-1.5 pb-16 sm:px-4 gap-2">
       <OnboardingTip gameId={game.gameId} />
 
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-extrabold uppercase tracking-wider text-[#F5B841]">
+        <span className="text-xs font-extrabold uppercase tracking-wider text-[#F5B841] truncate">
           {game.title} · {game.round}/{game.totalRounds}
           {game.isDoubleRound ? ' · ×2' : ''}
         </span>
-        <span className="text-xs font-mono text-slate-400">
+        <span className="text-xs font-mono text-slate-400 shrink-0 tabular-nums">
           {game.submittedIds.length}/{room.players.filter((p) => p.connected).length} prêts
         </span>
       </div>
 
       {game.phaseEndsAt && game.phaseDurationMs > 0 && (
-        <TimerBar endsAt={game.phaseEndsAt} durationMs={game.phaseDurationMs} serverOffsetMs={serverOffsetMs} label={game.title} />
+        <TimerBar
+          endsAt={game.phaseEndsAt}
+          durationMs={game.phaseDurationMs}
+          serverOffsetMs={serverOffsetMs}
+          label={game.title}
+          suppressUrgencyVignette={isResult}
+        />
       )}
 
-      <div className="rounded-3xl bg-[#171B30] border border-[#2C3354] p-4 sm:p-6 space-y-4">
-        {game.gameId !== 'emoji-film' && (
-          <div className="text-center space-y-1">
-            <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-white">{game.prompt}</h2>
-            {game.subtitle && <p className="text-xs sm:text-sm text-slate-400">{game.subtitle}</p>}
-          </div>
-        )}
+      <div className="rounded-3xl bg-[#171B30] border border-[#2C3354] p-3 sm:p-5 space-y-3">
+        <div className="text-center space-y-0.5">
+          <h2 className="font-display text-xl sm:text-2xl font-extrabold text-white leading-snug">{game.prompt}</h2>
+          {game.subtitle && <p className="text-xs text-slate-400">{game.subtitle}</p>}
+        </div>
 
         {renderGameBody()}
 
-        {submitted && !isResult && game.gameId !== 'sprint-calcul' && (
+        {submitted && !isResult && (
           <p className="text-center text-xs font-bold text-[#34D399] flex items-center justify-center gap-1.5">
             <CheckCircle2 className="w-4 h-4" /> Réponse envoyée — en attente des autres…
           </p>
@@ -707,18 +394,18 @@ export function ArcadeGamesView({
       </div>
 
       {isResult && (
-        <div className="flex items-center justify-center gap-3 pt-1">
-          <SkipResultButton room={room} onVoteSkip={onVoteSkip} />
+        <GameActionDock maxWidth="4xl">
+          <SkipResultButton room={room} onVoteSkip={onVoteSkip} compact />
           {isHost && (
             <button
               type="button"
               onClick={onNextRound}
-              className="min-h-[44px] px-5 rounded-xl bg-[#FF6B57] text-white font-extrabold text-sm"
+              className="shrink-0 min-h-[38px] px-4 sm:px-5 rounded-xl bg-[#F5B841] hover:brightness-110 text-[#0E101E] font-extrabold text-sm"
             >
-              Manche suivante
+              {game.round >= game.totalRounds ? 'Podium' : 'Manche suivante'}
             </button>
           )}
-        </div>
+        </GameActionDock>
       )}
     </div>
   );

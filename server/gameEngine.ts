@@ -14,11 +14,11 @@ import type {
   AvatarFrame,
   BourseItem,
   BoursePouchDraft,
+  BourseRating,
   ChocDesMotsPublicState,
   ChocEntryPublic,
   ChocRating,
   ChatBubbleEvent,
-  ChronoFrisePublicState,
   ContentPack,
   CountdownPublicState,
   DrawingStroke,
@@ -26,10 +26,14 @@ import type {
   GameId,
   JustePrixPublicState,
   LaQuestionPublicState,
-  MapPin,
+  LoupCamp,
+  LoupEventLog,
+  LoupGarouPublicState,
+  LoupOptionalRole,
+  LoupPhase,
+  LoupRole,
   MegaBoursePublicState,
   MvpVoteState,
-  OuCartePublicState,
   PauseBreakState,
   PhotoFilter,
   PlayerPublic,
@@ -52,9 +56,15 @@ import type {
   ThermoQuizPublicState,
   TournamentAward,
   TournamentPublicState,
-  ZoomMysterePublicState,
 } from '../src/shared/types.ts';
 import { PLAYLISTS } from '../src/shared/arcadeConstants.ts';
+import {
+  DEFAULT_LOUP_ENABLED_ROLES,
+  LOUP_CAMP_LABEL,
+  LOUP_OPTIONAL_ROLES,
+  LOUP_ROLES_META,
+  buildLoupDeck,
+} from '../src/shared/loupGarouConstants.ts';
 import {
   AVATAR_FRAMES,
   BOURSE_STICKERS,
@@ -99,11 +109,8 @@ import {
   validateImageUrl,
 } from './validation.ts';
 import {
-  CARTE_ITEMS,
-  CHRONO_ITEMS,
   PRIX_ITEMS,
   THERMO_ITEMS,
-  ZOOM_ITEMS,
   filterByPack,
 } from './quizGameData.ts';
 
@@ -167,16 +174,14 @@ interface InternalBoursePouch {
 
 interface InternalBourseGame {
   gameId: 'mega-bourse';
-  phase: 'building' | 'showcase' | 'voting' | 'reveal' | 'round_result';
+  phase: 'building' | 'voting' | 'round_result';
   round: number;
   totalRounds: number;
   theme: string | null;
   drafts: Record<string, BoursePouchDraft>;
-  pouches: InternalBoursePouch[]; // Shuffled anonymous order for showcase/voting
-  revealOrder: string[]; // aliasIds sorted ascending by votes (worst -> winner)
+  pouches: InternalBoursePouch[]; // Shuffled anonymous order for 1-by-1 voting
   spotlightIndex: number;
-  votes: Record<string, string>; // voterId -> aliasId
-  revealCursor: number; // how many pouches revealed in revealOrder
+  ratings: Record<string, Record<string, BourseRating>>; // aliasId -> voterId -> rating
   phaseEndsAt: number | null;
   phaseDurationMs: number;
   roundDeltas: Record<string, number> | null;
@@ -186,9 +191,10 @@ interface InternalBourseGame {
 
 interface InternalQuiGame {
   gameId: 'qui-de-nous';
-  phase: 'voting' | 'round_result';
+  phase: 'choosing' | 'voting' | 'round_result';
   round: number;
   totalRounds: number;
+  chooserId: string;
   prompt: string;
   allowSelfVote: boolean;
   votes: Record<string, string>; // voterId -> targetId
@@ -322,63 +328,49 @@ interface InternalPrixGame {
   phaseDurationMs: number;
 }
 
-interface InternalChronoGame {
-  gameId: 'chrono-frise';
-  phase: 'guessing' | 'round_result';
+interface InternalLoupGame {
+  gameId: 'loup-garou';
+  phase: LoupPhase;
   round: number;
   totalRounds: number;
-  eventTitle: string;
-  sceneKey: string;
-  category: string;
-  minYear: number;
-  maxYear: number;
-  targetYear: number;
-  fact: string;
-  guesses: Record<string, number>;
+  day: number;
+  revealRoleOnDeath: boolean;
+  enabledRoles: LoupOptionalRole[];
+  roleCounts: Record<LoupRole, number>;
+  roles: Record<string, LoupRole>;
+  alive: Record<string, boolean>;
+  deathCause: Record<string, string | null>;
+  idiotRevealed: Record<string, boolean>;
+  ancienShieldUsed: boolean;
+  lovers: [string, string] | null;
+  witchLifeAvailable: boolean;
+  witchDeathAvailable: boolean;
+  inspections: Array<{ targetId: string; role: LoupRole; day: number }>;
+  lastProtectedId: string | null;
+  cursedPlayerId: string | null;
+  // Per-night actions
+  wolfVotes: Record<string, string>;
+  loupBlancTargetId: string | null;
+  loupBlancActed: boolean;
+  voyanteActed: boolean;
+  gardeTargetId: string | null;
+  gardeActed: boolean;
+  cupidonActed: boolean;
+  corbeauTargetId: string | null;
+  corbeauActed: boolean;
+  pendingWolfVictimId: string | null;
+  witchDecision: { save: boolean; poisonId: string | null } | null;
+  // Day voting
+  dayVotes: Record<string, string>;
+  // Hunter queue
+  pendingHunters: string[];
+  hunterSource: 'dawn' | 'day_result' | null;
+  // Public logs & outcome
+  events: LoupEventLog[];
+  lastDawnSummary: string[];
+  winnerCamp: LoupCamp | null;
+  winnerIds: string[];
   roundDeltas: Record<string, number> | null;
-  perfectIds: string[];
-  isDoubleRound: boolean;
-  phaseEndsAt: number | null;
-  phaseDurationMs: number;
-}
-
-interface InternalCarteGame {
-  gameId: 'ou-carte';
-  phase: 'guessing' | 'round_result';
-  round: number;
-  totalRounds: number;
-  clueTitle: string;
-  clueHint: string;
-  sceneKey: string;
-  targetPin: MapPin;
-  targetLabel: string;
-  fact: string;
-  pins: Record<string, MapPin>;
-  distancesKm: Record<string, number> | null;
-  roundDeltas: Record<string, number> | null;
-  perfectIds: string[];
-  isDoubleRound: boolean;
-  phaseEndsAt: number | null;
-  phaseDurationMs: number;
-}
-
-interface InternalZoomGame {
-  gameId: 'zoom-mystere';
-  phase: 'guessing' | 'round_result';
-  round: number;
-  totalRounds: number;
-  sceneKey: string;
-  category: string;
-  options: string[];
-  answer: string;
-  aliases: string[];
-  fact: string;
-  guesses: Record<string, { text: string; correct: boolean; at: number }>;
-  winnerId: string | null;
-  roundDeltas: Record<string, number> | null;
-  perfectIds: string[];
-  isDoubleRound: boolean;
-  startedAt: number;
   phaseEndsAt: number | null;
   phaseDurationMs: number;
 }
@@ -393,9 +385,7 @@ type InternalActiveGame =
   | InternalChocGame
   | InternalThermoGame
   | InternalPrixGame
-  | InternalChronoGame
-  | InternalCarteGame
-  | InternalZoomGame
+  | InternalLoupGame
   | InternalArcadeState;
 
 interface InternalRoom {
@@ -435,9 +425,7 @@ interface InternalRoom {
   usedChocKeys: Set<string>;
   usedThermoKeys: Set<string>;
   usedPrixKeys: Set<string>;
-  usedChronoKeys: Set<string>;
   usedCarteKeys: Set<string>;
-  usedZoomKeys: Set<string>;
   timer: NodeJS.Timeout | null;
   rouletteTimer: NodeJS.Timeout | null;
   countdownTimer: NodeJS.Timeout | null;
@@ -675,6 +663,9 @@ export class GameEngine {
       spectreCustomScales: [...s.spectreCustomScales],
       bourseCustomThemes: [...s.bourseCustomThemes],
       quiCustomPrompts: [...s.quiCustomPrompts],
+      loupEnabledRoles: Array.isArray(s.loupEnabledRoles)
+        ? [...s.loupEnabledRoles]
+        : [...DEFAULT_LOUP_ENABLED_ROLES],
       chocCustomWords: [...s.chocCustomWords],
       contentPacks: s.contentPacks ? [...s.contentPacks] : [s.contentPack],
       customQuizzes: s.customQuizzes ? [...s.customQuizzes] : [],
@@ -772,9 +763,7 @@ export class GameEngine {
       usedChocKeys: new Set(),
       usedThermoKeys: new Set(),
       usedPrixKeys: new Set(),
-      usedChronoKeys: new Set(),
       usedCarteKeys: new Set(),
-      usedZoomKeys: new Set(),
       timer: null,
       rouletteTimer: null,
       countdownTimer: null,
@@ -1152,12 +1141,8 @@ export class GameEngine {
       this.checkThermoComplete(room);
     } else if (game.gameId === 'juste-prix' && game.phase === 'guessing') {
       this.checkPrixComplete(room);
-    } else if (game.gameId === 'chrono-frise' && game.phase === 'guessing') {
-      this.checkChronoComplete(room);
-    } else if (game.gameId === 'ou-carte' && game.phase === 'guessing') {
-      this.checkCarteComplete(room);
-    } else if (game.gameId === 'zoom-mystere' && game.phase === 'guessing') {
-      this.checkZoomComplete(room);
+    } else if (game.gameId === 'loup-garou') {
+      this.checkLoupPhaseComplete(room);
     }
   }
 
@@ -1226,6 +1211,21 @@ export class GameEngine {
     if (typeof patch.quiAllowSelfVote === 'boolean') {
       room.settings.quiAllowSelfVote = patch.quiAllowSelfVote;
     }
+    if (patch.loupNightSeconds !== undefined) {
+      room.settings.loupNightSeconds = clampNumber(patch.loupNightSeconds, 15, 180, 35);
+    }
+    if (patch.loupDaySeconds !== undefined) {
+      room.settings.loupDaySeconds = clampNumber(patch.loupDaySeconds, 20, 300, 75);
+    }
+    if (typeof patch.loupRevealRoleOnDeath === 'boolean') {
+      room.settings.loupRevealRoleOnDeath = patch.loupRevealRoleOnDeath;
+    }
+    if (Array.isArray(patch.loupEnabledRoles)) {
+      const valid = patch.loupEnabledRoles.filter((r): r is LoupOptionalRole =>
+        (LOUP_OPTIONAL_ROLES as readonly string[]).includes(String(r))
+      );
+      room.settings.loupEnabledRoles = Array.from(new Set(valid));
+    }
     if (patch.questionRounds !== undefined) {
       room.settings.questionRounds = clampNumber(patch.questionRounds, 1, 10, 1);
     }
@@ -1283,14 +1283,8 @@ export class GameEngine {
     if (patch.prixRounds !== undefined) {
       room.settings.prixRounds = clampNumber(patch.prixRounds, 1, 15, 5);
     }
-    if (patch.chronoRounds !== undefined) {
-      room.settings.chronoRounds = clampNumber(patch.chronoRounds, 1, 15, 5);
-    }
     if (patch.carteRounds !== undefined) {
       room.settings.carteRounds = clampNumber(patch.carteRounds, 1, 15, 5);
-    }
-    if (patch.zoomRounds !== undefined) {
-      room.settings.zoomRounds = clampNumber(patch.zoomRounds, 1, 15, 5);
     }
     if (patch.arcadeRounds !== undefined) {
       room.settings.arcadeRounds = clampNumber(patch.arcadeRounds, 1, 10, 3);
@@ -1336,15 +1330,10 @@ export class GameEngine {
     if (typeof patch.thermoDual === 'boolean') room.settings.thermoDual = patch.thermoDual;
     if (typeof patch.prixInflation === 'boolean') room.settings.prixInflation = patch.prixInflation;
     if (typeof patch.prixBasket === 'boolean') room.settings.prixBasket = patch.prixBasket;
-    if (patch.chronoMode === 'slider' || patch.chronoMode === 'before_after' || patch.chronoMode === 'sort3') {
-      room.settings.chronoMode = patch.chronoMode;
-    }
     if (patch.carteRegion === 'world' || patch.carteRegion === 'europe' || patch.carteRegion === 'france' || patch.carteRegion === 'japan') {
       room.settings.carteRegion = patch.carteRegion;
     }
     if (typeof patch.carteProgressiveHints === 'boolean') room.settings.carteProgressiveHints = patch.carteProgressiveHints;
-    if (patch.zoomTwist === 'zoom' || patch.zoomTwist === 'rotate_blur') room.settings.zoomTwist = patch.zoomTwist;
-    if (typeof patch.zoomPenalty === 'boolean') room.settings.zoomPenalty = patch.zoomPenalty;
     if (typeof patch.fauxTwoTraitors === 'boolean') room.settings.fauxTwoTraitors = patch.fauxTwoTraitors;
     if (typeof patch.spectreCoop === 'boolean') room.settings.spectreCoop = patch.spectreCoop;
     if (typeof patch.arabeDrawMode === 'boolean') room.settings.arabeDrawMode = patch.arabeDrawMode;
@@ -1763,12 +1752,8 @@ export class GameEngine {
       this.startThermoRound(room, 1);
     } else if (gameId === 'juste-prix') {
       this.startPrixRound(room, 1);
-    } else if (gameId === 'chrono-frise') {
-      this.startChronoRound(room, 1);
-    } else if (gameId === 'ou-carte') {
-      this.startCarteRound(room, 1);
-    } else if (gameId === 'zoom-mystere') {
-      this.startZoomRound(room, 1);
+    } else if (gameId === 'loup-garou') {
+      this.startLoupGame(room);
     } else if (ARCADE_GAME_IDS.has(gameId)) {
       this.startArcadeRound(room, gameId as ArcadeGameId, 1);
     }
@@ -2136,12 +2121,8 @@ export class GameEngine {
       this.startThermoRound(room, game.round + 1);
     } else if (game.gameId === 'juste-prix') {
       this.startPrixRound(room, game.round + 1);
-    } else if (game.gameId === 'chrono-frise') {
-      this.startChronoRound(room, game.round + 1);
-    } else if (game.gameId === 'ou-carte') {
-      this.startCarteRound(room, game.round + 1);
-    } else if (game.gameId === 'zoom-mystere') {
-      this.startZoomRound(room, game.round + 1);
+    } else if (game.gameId === 'loup-garou') {
+      this.startLoupGame(room);
     } else if (ARCADE_GAME_IDS.has(game.gameId)) {
       this.startArcadeRound(room, game.gameId as ArcadeGameId, game.round + 1);
     }
@@ -2690,8 +2671,6 @@ export class GameEngine {
       locked: false,
       items: [
         { id: randomId('it'), kind: 'text', text: '', tag: '' },
-        { id: randomId('it'), kind: 'text', text: '', tag: '' },
-        { id: randomId('it'), kind: 'text', text: '', tag: '' },
       ],
     };
   }
@@ -2711,10 +2690,8 @@ export class GameEngine {
       theme: this.pickBourseTheme(room),
       drafts,
       pouches: [],
-      revealOrder: [],
       spotlightIndex: 0,
-      votes: {},
-      revealCursor: 0,
+      ratings: {},
       phaseEndsAt: Date.now() + buildDurationMs,
       phaseDurationMs: buildDurationMs,
       roundDeltas: null,
@@ -2726,7 +2703,7 @@ export class GameEngine {
 
     this.scheduleTimer(room, buildDurationMs, () => {
       if (room.activeGame === game && game.phase === 'building') {
-        this.enterBourseShowcase(room);
+        this.enterBourseVoting(room);
       }
     });
   }
@@ -2737,7 +2714,7 @@ export class GameEngine {
     }
     const r = raw as Partial<BourseItem>;
     const kind = r.kind === 'image' || r.kind === 'sticker' ? r.kind : 'text';
-    const text = sanitizeText(r.text, 90);
+    const text = sanitizeText(r.text, 160);
     const rawTag = sanitizeText(r.tag, 24);
     const tag = (BOURSE_TAGS as readonly string[]).includes(rawTag) ? rawTag : '';
 
@@ -2786,7 +2763,6 @@ export class GameEngine {
 
     const draft = game.drafts[player.id] || this.createEmptyDraft();
     if (draft.locked && !payload.lock) {
-      // Allow unlocking if user wants to tweak before timer expires
       draft.locked = false;
     }
 
@@ -2794,19 +2770,18 @@ export class GameEngine {
       draft.title = sanitizeText(payload.title, 48);
     }
 
-    if (Array.isArray(payload.items)) {
-      const newItems: BourseItem[] = [];
-      for (let i = 0; i < 3; i++) {
-        const existingId = draft.items[i]?.id || randomId('it');
-        newItems.push(this.sanitizeBourseItem(payload.items[i], existingId));
-      }
-      draft.items = newItems;
+    if (Array.isArray(payload.items) && payload.items.length > 0) {
+      const existingId = draft.items[0]?.id || randomId('it');
+      draft.items = [this.sanitizeBourseItem(payload.items[0], existingId)];
     }
 
     if (payload.lock === true) {
-      const hasAtLeastOne = draft.items.some((it) => it.text.length > 0 || it.imageUrl || it.stickerEmoji);
-      if (!hasAtLeastOne) {
-        return { ok: false, error: 'Ajoute au moins un objet dans ta bourse avant de la fermer !' };
+      const first = draft.items[0];
+      const hasContent = Boolean(
+        first && (first.kind === 'image' ? first.imageUrl : first.text.length > 0 || first.stickerEmoji)
+      );
+      if (!hasContent) {
+        return { ok: false, error: 'Ajoute une phrase ou une image avant de valider !' };
       }
       draft.locked = true;
     } else if (payload.lock === false) {
@@ -2827,11 +2802,11 @@ export class GameEngine {
     if (!game || game.gameId !== 'mega-bourse' || game.phase !== 'building') return;
     const connectedIds = room.players.filter((p) => p.connected).map((p) => p.id);
     if (connectedIds.length > 0 && connectedIds.every((id) => game.drafts[id]?.locked)) {
-      this.enterBourseShowcase(room);
+      this.enterBourseVoting(room);
     }
   }
 
-  private enterBourseShowcase(room: InternalRoom): void {
+  private enterBourseVoting(room: InternalRoom): void {
     const game = room.activeGame;
     if (!game || game.gameId !== 'mega-bourse') return;
     if (room.timer) {
@@ -2839,46 +2814,72 @@ export class GameEngine {
       room.timer = null;
     }
 
-    const letters = 'ABCDEFGHIJKL';
     const eligiblePlayers = room.players.filter((p) => p.connected || game.drafts[p.id]?.locked);
     const shuffledPlayers = shuffle(eligiblePlayers);
 
     game.pouches = shuffledPlayers.map((p, idx) => {
       const draft = game.drafts[p.id] || this.createEmptyDraft();
-      const nonEmptyItems = draft.items.map((it) => {
-        if (!it.text && !it.imageUrl && !it.stickerEmoji) {
-          return { ...it, kind: 'text' as const, text: 'Un vide sidéral', tag: 'Garanti 0%' };
-        }
-        return it;
-      });
+      const rawItem = draft.items[0];
+      const item: BourseItem =
+        rawItem && (rawItem.text || rawItem.imageUrl || rawItem.stickerEmoji)
+          ? rawItem
+          : { id: randomId('it'), kind: 'text', text: 'Rien proposé…', tag: '' };
       return {
         ownerId: p.id,
         aliasId: `pouch-${idx}`,
-        label: `Bourse ${letters[idx] || idx + 1}`,
-        title: draft.title || `Lot mystère ${letters[idx] || idx + 1}`,
-        items: nonEmptyItems,
+        label: `Carte ${idx + 1}`,
+        title: draft.title || '',
+        items: [item],
         locked: true,
       };
     });
 
-    game.spotlightIndex = 0;
-    game.phase = 'showcase';
-    game.phaseEndsAt = null;
-    game.phaseDurationMs = 0;
+    game.ratings = {};
+    for (const pouch of game.pouches) {
+      game.ratings[pouch.aliasId] = {};
+    }
+
+    this.showBourseCard(room, 0);
+  }
+
+  private showBourseCard(room: InternalRoom, index: number): void {
+    const game = room.activeGame;
+    if (!game || game.gameId !== 'mega-bourse') return;
+    if (room.timer) {
+      clearTimeout(room.timer);
+      room.timer = null;
+    }
+
+    if (index >= game.pouches.length) {
+      this.finishBourseRound(room);
+      return;
+    }
+
+    const voteDurationMs = 15_000;
+    game.phase = 'voting';
+    game.spotlightIndex = index;
+    game.phaseDurationMs = voteDurationMs;
+    game.phaseEndsAt = Date.now() + voteDurationMs;
     this.broadcast(room);
+
+    this.scheduleTimer(room, voteDurationMs, () => {
+      if (room.activeGame === game && game.phase === 'voting' && game.spotlightIndex === index) {
+        this.showBourseCard(room, index + 1);
+      }
+    });
   }
 
   public bourseSetSpotlight(socketId: string, index: number): { ok: boolean; error?: string } {
     const session = this.getSession(socketId);
     if (!session) return { ok: false, error: 'Non connecté.' };
-    const { room } = session;
+    const { room, player } = session;
+    if (room.hostId !== player.id) return { ok: false, error: 'Seul l’hôte peut changer de carte.' };
     const game = room.activeGame;
-    if (!game || game.gameId !== 'mega-bourse' || (game.phase !== 'showcase' && game.phase !== 'voting')) {
+    if (!game || game.gameId !== 'mega-bourse' || game.phase !== 'voting') {
       return { ok: false, error: 'Action indisponible.' };
     }
     const clamped = clampNumber(index, 0, Math.max(0, game.pouches.length - 1), 0);
-    game.spotlightIndex = clamped;
-    this.broadcast(room);
+    this.showBourseCard(room, clamped);
     return { ok: true };
   }
 
@@ -2886,45 +2887,48 @@ export class GameEngine {
     const session = this.getSession(socketId);
     if (!session) return { ok: false, error: 'Non connecté.' };
     const { room, player } = session;
-    if (room.hostId !== player.id) return { ok: false, error: 'Seul l’hôte peut ouvrir les achats.' };
+    if (room.hostId !== player.id) return { ok: false, error: 'Seul l’hôte peut lancer le vote.' };
     const game = room.activeGame;
-    if (!game || game.gameId !== 'mega-bourse' || game.phase !== 'showcase') {
+    if (!game || game.gameId !== 'mega-bourse' || game.phase !== 'building') {
       return { ok: false, error: 'Phase invalide.' };
     }
-
-    const voteDurationMs = 60_000;
-    game.phase = 'voting';
-    game.votes = {};
-    game.phaseDurationMs = voteDurationMs;
-    game.phaseEndsAt = Date.now() + voteDurationMs;
-    this.broadcast(room);
-
-    this.scheduleTimer(room, voteDurationMs, () => {
-      if (room.activeGame === game && game.phase === 'voting') {
-        this.beginBourseReveal(room);
-      }
-    });
+    this.enterBourseVoting(room);
     return { ok: true };
   }
 
-  public bourseCastVote(socketId: string, aliasId: string): { ok: boolean; error?: string } {
+  public bourseRateCurrent(
+    socketId: string,
+    aliasId: string,
+    rawRating: string
+  ): { ok: boolean; error?: string } {
     const session = this.getSession(socketId);
     if (!session) return { ok: false, error: 'Non connecté.' };
     const { room, player } = session;
     const game = room.activeGame;
     if (!game || game.gameId !== 'mega-bourse' || game.phase !== 'voting') {
-      return { ok: false, error: 'Les achats sont fermés.' };
+      return { ok: false, error: 'Les votes sont fermés.' };
     }
-    const pouch = game.pouches.find((p) => p.aliasId === aliasId);
-    if (!pouch) return { ok: false, error: 'Bourse introuvable.' };
-    if (pouch.ownerId === player.id) {
-      return { ok: false, error: 'Interdit d’acheter ta propre bourse !' };
+    const current = game.pouches[game.spotlightIndex];
+    if (!current || (aliasId && current.aliasId !== aliasId)) {
+      return { ok: false, error: 'Cette carte n’est plus affichée.' };
     }
-    if (game.votes[player.id]) {
-      return { ok: false, error: 'Tu as déjà dépensé ta pièce d’or.' };
+    if (current.ownerId === player.id) {
+      return { ok: false, error: 'Impossible de voter pour ta propre création !' };
+    }
+    const rating: BourseRating | null =
+      rawRating === 'cool' || rawRating === 'meh' || rawRating === 'nul' ? rawRating : null;
+    if (!rating) {
+      return { ok: false, error: 'Vote invalide.' };
     }
 
-    game.votes[player.id] = aliasId;
+    if (!game.ratings[current.aliasId]) {
+      game.ratings[current.aliasId] = {};
+    }
+    if (game.ratings[current.aliasId][player.id]) {
+      return { ok: false, error: 'Tu as déjà voté pour cette création.' };
+    }
+
+    game.ratings[current.aliasId][player.id] = rating;
     this.broadcast(room);
     this.checkBourseVotingComplete(room);
     return { ok: true };
@@ -2933,13 +2937,27 @@ export class GameEngine {
   private checkBourseVotingComplete(room: InternalRoom): void {
     const game = room.activeGame;
     if (!game || game.gameId !== 'mega-bourse' || game.phase !== 'voting') return;
-    const connectedIds = room.players.filter((p) => p.connected).map((p) => p.id);
-    if (connectedIds.length > 0 && connectedIds.every((id) => Boolean(game.votes[id]))) {
-      this.beginBourseReveal(room);
+    const current = game.pouches[game.spotlightIndex];
+    if (!current) return;
+    const eligibleVoterIds = room.players
+      .filter((p) => p.connected && p.id !== current.ownerId)
+      .map((p) => p.id);
+    const currentRatings = game.ratings[current.aliasId] || {};
+    if (eligibleVoterIds.every((id) => Boolean(currentRatings[id]))) {
+      const idx = game.spotlightIndex;
+      if (room.timer) {
+        clearTimeout(room.timer);
+        room.timer = null;
+      }
+      this.scheduleTimer(room, 550, () => {
+        if (room.activeGame === game && game.phase === 'voting' && game.spotlightIndex === idx) {
+          this.showBourseCard(room, idx + 1);
+        }
+      });
     }
   }
 
-  private beginBourseReveal(room: InternalRoom): void {
+  private finishBourseRound(room: InternalRoom): void {
     const game = room.activeGame;
     if (!game || game.gameId !== 'mega-bourse') return;
     if (room.timer) {
@@ -2947,75 +2965,64 @@ export class GameEngine {
       room.timer = null;
     }
 
-    const counts: Record<string, number> = {};
-    for (const pouch of game.pouches) counts[pouch.aliasId] = 0;
-    for (const aliasId of Object.values(game.votes)) {
-      counts[aliasId] = (counts[aliasId] || 0) + 1;
+    const stats: Record<string, { cool: number; meh: number; nul: number; pts: number; gold: number }> = {};
+    for (const pouch of game.pouches) {
+      const votes = Object.values(game.ratings[pouch.aliasId] || {});
+      let cool = 0;
+      let meh = 0;
+      let nul = 0;
+      for (const v of votes) {
+        if (v === 'cool') cool++;
+        else if (v === 'meh') meh++;
+        else nul++;
+      }
+      const pts = cool * 2 + meh;
+      const gold = cool * 60 + meh * 25;
+      stats[pouch.aliasId] = { cool, meh, nul, pts, gold };
     }
 
-    const maxVotes = Math.max(0, ...Object.values(counts));
-    game.winnerAliasIds = maxVotes > 0
-      ? game.pouches.filter((p) => counts[p.aliasId] === maxVotes).map((p) => p.aliasId)
+    const maxPts = Math.max(0, ...game.pouches.map((p) => stats[p.aliasId]?.pts ?? 0));
+    const topByPts = maxPts > 0
+      ? game.pouches.filter((p) => (stats[p.aliasId]?.pts ?? 0) === maxPts)
       : [];
-
-    // Sort ascending from fewest votes to winner
-    game.revealOrder = [...game.pouches]
-      .sort((a, b) => (counts[a.aliasId] || 0) - (counts[b.aliasId] || 0))
+    const maxCoolAmongTop = Math.max(0, ...topByPts.map((p) => stats[p.aliasId]?.cool ?? 0));
+    game.winnerAliasIds = topByPts
+      .filter((p) => (stats[p.aliasId]?.cool ?? 0) === maxCoolAmongTop)
       .map((p) => p.aliasId);
 
-    // Apply scores & gold immediately so leaderboard is ready once reveal ends
     const roundDeltas: Record<string, number> = {};
     const goldDeltas: Record<string, number> = {};
     for (const pouch of game.pouches) {
-      const votes = counts[pouch.aliasId] || 0;
-      const isWinner = game.winnerAliasIds.includes(pouch.aliasId);
-      const pts = votes * 2 + (isWinner ? 1 : 0);
-      const gold = votes * 100 + (isWinner ? 50 : 0);
-      roundDeltas[pouch.ownerId] = pts;
-      goldDeltas[pouch.ownerId] = gold;
+      const s = stats[pouch.aliasId];
+      roundDeltas[pouch.ownerId] = s.pts;
+      goldDeltas[pouch.ownerId] = s.gold;
       const owner = room.players.find((pl) => pl.id === pouch.ownerId);
       if (owner) {
-        owner.score += pts;
-        owner.gold += gold;
+        owner.score += s.pts;
+        owner.gold += s.gold;
       }
     }
 
     game.roundDeltas = roundDeltas;
     game.goldDeltas = goldDeltas;
-    game.revealCursor = 1; // Show first (lowest) pouch immediately
-    game.phase = 'reveal';
+    game.phase = 'round_result';
     game.phaseEndsAt = null;
     game.phaseDurationMs = 0;
+    this.applyRoundStats(room, roundDeltas);
+    this.scheduleAutoNextResult(room);
     this.broadcast(room);
-
-    // If only 1 pouch, skip straight to round_result
-    if (game.revealCursor >= game.revealOrder.length) {
-      game.phase = 'round_result';
-      this.applyRoundStats(room, game.roundDeltas || {});
-      this.scheduleAutoNextResult(room);
-      this.broadcast(room);
-    }
   }
 
   public bourseRevealNext(socketId: string): { ok: boolean; error?: string } {
     const session = this.getSession(socketId);
     if (!session) return { ok: false, error: 'Non connecté.' };
     const { room, player } = session;
-    if (room.hostId !== player.id) return { ok: false, error: 'Seul l’hôte avance la révélation.' };
+    if (room.hostId !== player.id) return { ok: false, error: 'Seul l’hôte peut passer à la carte suivante.' };
     const game = room.activeGame;
-    if (!game || game.gameId !== 'mega-bourse' || game.phase !== 'reveal') {
+    if (!game || game.gameId !== 'mega-bourse' || game.phase !== 'voting') {
       return { ok: false, error: 'Phase invalide.' };
     }
-
-    if (game.revealCursor < game.revealOrder.length) {
-      game.revealCursor++;
-    }
-    if (game.revealCursor >= game.revealOrder.length) {
-      game.phase = 'round_result';
-      this.applyRoundStats(room, game.roundDeltas || {});
-      this.scheduleAutoNextResult(room);
-    }
-    this.broadcast(room);
+    this.showBourseCard(room, game.spotlightIndex + 1);
     return { ok: true };
   }
 
@@ -3036,28 +3043,77 @@ export class GameEngine {
   }
 
   private startQuiRound(room: InternalRoom, round: number): void {
-    const voteDurationMs = room.settings.quiVoteSeconds * 1000;
+    const activePlayers = room.players.filter((p) => p.connected);
+    const chooserPool = activePlayers.length > 0 ? activePlayers : room.players;
+    const chooser = chooserPool[(round - 1) % chooserPool.length];
+    const chooseDurationMs = this.scaleDuration(room, 45_000);
     const game: InternalQuiGame = {
       gameId: 'qui-de-nous',
-      phase: 'voting',
+      phase: 'choosing',
       round,
       totalRounds: room.settings.quiRounds,
-      prompt: this.pickQuiPrompt(room),
+      chooserId: chooser.id,
+      prompt: '',
       allowSelfVote: room.settings.quiAllowSelfVote,
       votes: {},
-      phaseEndsAt: Date.now() + voteDurationMs,
-      phaseDurationMs: voteDurationMs,
+      phaseEndsAt: chooseDurationMs > 0 ? Date.now() + chooseDurationMs : null,
+      phaseDurationMs: chooseDurationMs,
       winnerIds: [],
       roundDeltas: null,
     };
     room.activeGame = game;
     this.broadcast(room);
 
-    this.scheduleTimer(room, voteDurationMs, () => {
-      if (room.activeGame === game && game.phase === 'voting') {
-        this.finishQuiRound(room);
-      }
-    });
+    if (chooseDurationMs > 0) {
+      this.scheduleTimer(room, chooseDurationMs, () => {
+        if (room.activeGame === game && game.phase === 'choosing') {
+          this.enterQuiVoting(room, this.pickQuiPrompt(room));
+        }
+      });
+    }
+  }
+
+  private enterQuiVoting(room: InternalRoom, prompt: string): void {
+    const game = room.activeGame;
+    if (!game || game.gameId !== 'qui-de-nous' || game.phase !== 'choosing') return;
+    if (room.timer) {
+      clearTimeout(room.timer);
+      room.timer = null;
+    }
+    const voteDurationMs = this.scaleDuration(room, room.settings.quiVoteSeconds * 1000);
+    game.prompt = prompt;
+    game.phase = 'voting';
+    game.votes = {};
+    game.phaseEndsAt = voteDurationMs > 0 ? Date.now() + voteDurationMs : null;
+    game.phaseDurationMs = voteDurationMs;
+    this.broadcast(room);
+
+    if (voteDurationMs > 0) {
+      this.scheduleTimer(room, voteDurationMs, () => {
+        if (room.activeGame === game && game.phase === 'voting') {
+          this.finishQuiRound(room);
+        }
+      });
+    }
+  }
+
+  public quiSubmitPrompt(socketId: string, promptRaw: unknown): { ok: boolean; error?: string } {
+    const session = this.getSession(socketId);
+    if (!session) return { ok: false, error: 'Non connecté.' };
+    const { room, player } = session;
+    const game = room.activeGame;
+    if (!game || game.gameId !== 'qui-de-nous' || game.phase !== 'choosing') {
+      return { ok: false, error: 'Phase invalide.' };
+    }
+    if (game.chooserId !== player.id) {
+      return { ok: false, error: 'Ce n’est pas ton tour de choisir le thème.' };
+    }
+    const text = sanitizeText(promptRaw, 120);
+    if (text.length < 4) {
+      return { ok: false, error: 'Écris un thème d’au moins 4 caractères.' };
+    }
+    this.enterQuiVoting(room, text);
+    return { ok: true };
   }
 
   public quiCastVote(socketId: string, targetPlayerId: string): { ok: boolean; error?: string } {
@@ -4125,340 +4181,781 @@ export class GameEngine {
   }
 
   // =========================================================================
-  // GAME 10 : CHRONO-FRISE (1950 - 2026)
+  // GAME 10 : LOUP-GAROU (Règles classiques en ligne, sans Petite Fille)
   // =========================================================================
 
-  private startChronoRound(room: InternalRoom, round: number): void {
+  private isWolfRole(role: LoupRole): boolean {
+    return role === 'loup' || role === 'loup_blanc';
+  }
+
+  private getPlayerName(room: InternalRoom, playerId: string | null | undefined): string {
+    if (!playerId) return 'Quelqu’un';
+    return room.players.find((p) => p.id === playerId)?.name || 'Quelqu’un';
+  }
+
+  private pushLoupEvent(
+    game: InternalLoupGame,
+    kind: LoupEventLog['kind'],
+    text: string
+  ): void {
+    game.events.unshift({
+      id: randomId('lg'),
+      day: game.day,
+      kind,
+      text,
+    });
+    if (game.events.length > 40) game.events.pop();
+  }
+
+  private startLoupGame(room: InternalRoom): void {
     room.skipVoters.clear();
-    const pool = filterByPack(CHRONO_ITEMS, room.settings.contentPack);
-    const item = this.pickQuizItem(pool, room.usedChronoKeys);
-    const durationMs = this.scaleDuration(room, 15_000);
-    const game: InternalChronoGame = {
-      gameId: 'chrono-frise',
-      phase: 'guessing',
-      round,
-      totalRounds: room.settings.chronoRounds,
-      eventTitle: item.eventTitle,
-      sceneKey: item.sceneKey,
-      category: item.category,
-      minYear: 1950,
-      maxYear: 2026,
-      targetYear: item.targetYear,
-      fact: item.fact,
-      guesses: {},
-      roundDeltas: null,
-      perfectIds: [],
-      isDoubleRound: this.isFinalDoubleRound(room, round, room.settings.chronoRounds),
-      phaseEndsAt: Date.now() + durationMs,
-      phaseDurationMs: durationMs,
+    const activePlayers = room.players.filter((p) => p.connected);
+    const pool = activePlayers.length >= 4 ? activePlayers : room.players;
+    const enabledRoles = Array.isArray(room.settings.loupEnabledRoles)
+      ? room.settings.loupEnabledRoles
+      : [...DEFAULT_LOUP_ENABLED_ROLES];
+    const deck = shuffle(buildLoupDeck(pool.length, enabledRoles));
+
+    const roles: Record<string, LoupRole> = {};
+    const alive: Record<string, boolean> = {};
+    const deathCause: Record<string, string | null> = {};
+    const idiotRevealed: Record<string, boolean> = {};
+    const roleCounts: Record<LoupRole, number> = {
+      loup: 0,
+      loup_blanc: 0,
+      voyante: 0,
+      sorciere: 0,
+      garde: 0,
+      chasseur: 0,
+      cupidon: 0,
+      corbeau: 0,
+      ancien: 0,
+      idiot: 0,
+      villageois: 0,
     };
+
+    pool.forEach((p, idx) => {
+      const r = deck[idx] || 'villageois';
+      roles[p.id] = r;
+      alive[p.id] = true;
+      deathCause[p.id] = null;
+      idiotRevealed[p.id] = false;
+      roleCounts[r]++;
+    });
+
+    const revealMs = 7_500;
+    const game: InternalLoupGame = {
+      gameId: 'loup-garou',
+      phase: 'role_reveal',
+      round: 1,
+      totalRounds: 1,
+      day: 1,
+      revealRoleOnDeath: room.settings.loupRevealRoleOnDeath,
+      enabledRoles: [...enabledRoles],
+      roleCounts,
+      roles,
+      alive,
+      deathCause,
+      idiotRevealed,
+      ancienShieldUsed: false,
+      lovers: null,
+      witchLifeAvailable: roleCounts.sorciere > 0,
+      witchDeathAvailable: roleCounts.sorciere > 0,
+      inspections: [],
+      lastProtectedId: null,
+      cursedPlayerId: null,
+      wolfVotes: {},
+      loupBlancTargetId: null,
+      loupBlancActed: false,
+      voyanteActed: false,
+      gardeTargetId: null,
+      gardeActed: false,
+      cupidonActed: false,
+      corbeauTargetId: null,
+      corbeauActed: false,
+      pendingWolfVictimId: null,
+      witchDecision: null,
+      dayVotes: {},
+      pendingHunters: [],
+      hunterSource: null,
+      events: [],
+      lastDawnSummary: [],
+      winnerCamp: null,
+      winnerIds: [],
+      roundDeltas: null,
+      phaseEndsAt: Date.now() + revealMs,
+      phaseDurationMs: revealMs,
+    };
+
+    this.pushLoupEvent(game, 'info', 'La nuit va tomber sur le village. Gardez votre rôle secret !');
     room.activeGame = game;
     this.broadcast(room);
-    this.scheduleTimer(room, durationMs, () => {
-      if (room.activeGame === game && game.phase === 'guessing') {
-        this.finishChronoRound(room);
+
+    this.scheduleTimer(room, revealMs, () => {
+      if (room.activeGame === game && game.phase === 'role_reveal') {
+        this.enterLoupNight(room);
       }
     });
   }
 
-  public chronoSubmitGuess(socketId: string, yearRaw: unknown): { ok: boolean; error?: string } {
-    const session = this.getSession(socketId);
-    if (!session) return { ok: false, error: 'Non connecté.' };
-    const { room, player } = session;
-    const game = room.activeGame;
-    if (!game || game.gameId !== 'chrono-frise' || game.phase !== 'guessing') {
-      return { ok: false, error: 'Phase invalide.' };
-    }
-    const year = Math.round(clampNumber(yearRaw, game.minYear, game.maxYear, 2000));
-    game.guesses[player.id] = year;
-    this.broadcast(room);
-    this.checkChronoComplete(room);
-    return { ok: true };
+  private getLoupAliveIds(game: InternalLoupGame): string[] {
+    return Object.keys(game.alive).filter((id) => game.alive[id]);
   }
 
-  private checkChronoComplete(room: InternalRoom): void {
-    const game = room.activeGame;
-    if (!game || game.gameId !== 'chrono-frise' || game.phase !== 'guessing') return;
-    const active = room.players.filter((p) => p.connected);
-    if (active.length > 0 && active.every((p) => game.guesses[p.id] !== undefined)) {
-      this.finishChronoRound(room);
+  private getLoupNightActors(game: InternalLoupGame): { actorIds: string[]; readyIds: string[] } {
+    const aliveIds = this.getLoupAliveIds(game);
+    const actorIds: string[] = [];
+    const readyIds: string[] = [];
+
+    for (const id of aliveIds) {
+      const r = game.roles[id];
+      if (r === 'loup') {
+        actorIds.push(id);
+        if (game.wolfVotes[id]) readyIds.push(id);
+      } else if (r === 'loup_blanc') {
+        actorIds.push(id);
+        const needSolo = game.day % 2 === 0 && aliveIds.some((oid) => oid !== id && this.isWolfRole(game.roles[oid]));
+        if (game.wolfVotes[id] && (!needSolo || game.loupBlancActed)) readyIds.push(id);
+      } else if (r === 'voyante') {
+        actorIds.push(id);
+        if (game.voyanteActed) readyIds.push(id);
+      } else if (r === 'garde') {
+        actorIds.push(id);
+        if (game.gardeActed) readyIds.push(id);
+      } else if (r === 'cupidon' && game.day === 1) {
+        actorIds.push(id);
+        if (game.cupidonActed) readyIds.push(id);
+      } else if (r === 'corbeau') {
+        actorIds.push(id);
+        if (game.corbeauActed) readyIds.push(id);
+      }
     }
+    return { actorIds, readyIds };
   }
 
-  private finishChronoRound(room: InternalRoom): void {
+  private enterLoupNight(room: InternalRoom): void {
     const game = room.activeGame;
-    if (!game || game.gameId !== 'chrono-frise') return;
+    if (!game || game.gameId !== 'loup-garou') return;
     if (room.timer) {
       clearTimeout(room.timer);
       room.timer = null;
     }
-    const mult = game.isDoubleRound ? 2 : 1;
-    const deltas: Record<string, number> = {};
-    const perfectIds: string[] = [];
-    for (const p of room.players) {
-      const g = game.guesses[p.id];
-      if (g === undefined) {
-        deltas[p.id] = 0;
-        continue;
-      }
-      const err = Math.abs(g - game.targetYear);
-      let pts = 0;
-      if (err === 0) {
-        pts = 5;
-        perfectIds.push(p.id);
-        this.addSouvenir(room, {
-          kind: 'perfect',
-          gameId: 'chrono-frise',
-          title: `Année exacte ! ${game.targetYear}`,
-          subtitle: `${p.name} — ${game.eventTitle}`,
-          playerName: p.name,
-          playerColor: p.color,
-        });
-      } else if (err <= 2) pts = 4;
-      else if (err <= 5) pts = 3;
-      else if (err <= 10) pts = 2;
-      else if (err <= 18) pts = 1;
-      deltas[p.id] = pts * mult;
-      p.score += pts * mult;
-    }
-    game.perfectIds = perfectIds;
-    game.roundDeltas = deltas;
-    game.phase = 'round_result';
-    this.applyRoundStats(room, deltas, perfectIds);
-    this.scheduleAutoNextResult(room, true);
+
+    game.phase = 'night';
+    game.wolfVotes = {};
+    game.loupBlancTargetId = null;
+    game.loupBlancActed = false;
+    game.voyanteActed = false;
+    game.gardeTargetId = null;
+    game.gardeActed = false;
+    game.cupidonActed = false;
+    game.corbeauTargetId = null;
+    game.corbeauActed = false;
+    game.pendingWolfVictimId = null;
+    game.witchDecision = null;
+    game.dayVotes = {};
+    game.cursedPlayerId = null;
+
+    const dur = Math.max(15_000, this.scaleDuration(room, (room.settings.loupNightSeconds || 35) * 1000));
+    game.phaseEndsAt = Date.now() + dur;
+    game.phaseDurationMs = dur;
     this.broadcast(room);
-  }
 
-  // =========================================================================
-  // GAME 11 : C'EST OÙ SUR LA CARTE ?
-  // =========================================================================
-
-  private haversineKm(a: MapPin, b: MapPin): number {
-    const R = 6371;
-    const toRad = (deg: number) => (deg * Math.PI) / 180;
-    const dLat = toRad(b.lat - a.lat);
-    const dLng = toRad(b.lng - a.lng);
-    const sinLat = Math.sin(dLat / 2);
-    const sinLng = Math.sin(dLng / 2);
-    const h =
-      sinLat * sinLat +
-      Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * sinLng * sinLng;
-    return Math.round(R * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h)));
-  }
-
-  private startCarteRound(room: InternalRoom, round: number): void {
-    room.skipVoters.clear();
-    const pool = filterByPack(CARTE_ITEMS, room.settings.contentPack);
-    const item = this.pickQuizItem(pool, room.usedCarteKeys);
-    const durationMs = this.scaleDuration(room, 15_000);
-    const game: InternalCarteGame = {
-      gameId: 'ou-carte',
-      phase: 'guessing',
-      round,
-      totalRounds: room.settings.carteRounds,
-      clueTitle: item.clueTitle,
-      clueHint: item.clueHint,
-      sceneKey: item.sceneKey,
-      targetPin: { lat: item.lat, lng: item.lng },
-      targetLabel: item.targetLabel,
-      fact: item.fact,
-      pins: {},
-      distancesKm: null,
-      roundDeltas: null,
-      perfectIds: [],
-      isDoubleRound: this.isFinalDoubleRound(room, round, room.settings.carteRounds),
-      phaseEndsAt: Date.now() + durationMs,
-      phaseDurationMs: durationMs,
-    };
-    room.activeGame = game;
-    this.broadcast(room);
-    this.scheduleTimer(room, durationMs, () => {
-      if (room.activeGame === game && game.phase === 'guessing') {
-        this.finishCarteRound(room);
+    this.scheduleTimer(room, dur, () => {
+      if (room.activeGame === game && game.phase === 'night') {
+        this.finishLoupNightPhase(room);
       }
     });
   }
 
-  public carteSubmitPin(socketId: string, latRaw: unknown, lngRaw: unknown): { ok: boolean; error?: string } {
-    const session = this.getSession(socketId);
-    if (!session) return { ok: false, error: 'Non connecté.' };
-    const { room, player } = session;
-    const game = room.activeGame;
-    if (!game || game.gameId !== 'ou-carte' || game.phase !== 'guessing') {
-      return { ok: false, error: 'Phase invalide.' };
+  private pickWolfMajorityVictim(game: InternalLoupGame): string | null {
+    const tally: Record<string, number> = {};
+    for (const [wolfId, targetId] of Object.entries(game.wolfVotes)) {
+      if (!game.alive[wolfId] || !this.isWolfRole(game.roles[wolfId])) continue;
+      if (!game.alive[targetId] || this.isWolfRole(game.roles[targetId])) continue;
+      tally[targetId] = (tally[targetId] || 0) + 1;
     }
-    const lat = clampNumber(latRaw, -85, 85, 0);
-    const lng = clampNumber(lngRaw, -180, 180, 0);
-    game.pins[player.id] = {
-      lat: Math.round(lat * 100) / 100,
-      lng: Math.round(lng * 100) / 100,
-    };
-    this.broadcast(room);
-    this.checkCarteComplete(room);
-    return { ok: true };
+    const max = Math.max(0, ...Object.values(tally));
+    if (max <= 0) return null;
+    const leaders = Object.keys(tally).filter((id) => tally[id] === max);
+    return leaders[crypto.randomInt(0, leaders.length)] || null;
   }
 
-  private checkCarteComplete(room: InternalRoom): void {
+  private finishLoupNightPhase(room: InternalRoom): void {
     const game = room.activeGame;
-    if (!game || game.gameId !== 'ou-carte' || game.phase !== 'guessing') return;
-    const active = room.players.filter((p) => p.connected);
-    if (active.length > 0 && active.every((p) => Boolean(game.pins[p.id]))) {
-      this.finishCarteRound(room);
-    }
-  }
-
-  private finishCarteRound(room: InternalRoom): void {
-    const game = room.activeGame;
-    if (!game || game.gameId !== 'ou-carte') return;
+    if (!game || game.gameId !== 'loup-garou' || game.phase !== 'night') return;
     if (room.timer) {
       clearTimeout(room.timer);
       room.timer = null;
     }
-    const mult = game.isDoubleRound ? 2 : 1;
-    const deltas: Record<string, number> = {};
-    const distancesKm: Record<string, number> = {};
-    const perfectIds: string[] = [];
-    for (const p of room.players) {
-      const pin = game.pins[p.id];
-      if (!pin) {
-        deltas[p.id] = 0;
-        continue;
-      }
-      const dist = this.haversineKm(pin, game.targetPin);
-      distancesKm[p.id] = dist;
-      let pts = 0;
-      if (dist <= 350) {
-        pts = 5;
-        perfectIds.push(p.id);
-        this.addSouvenir(room, {
-          kind: 'perfect',
-          gameId: 'ou-carte',
-          title: `GPS humain : ${game.targetLabel}`,
-          subtitle: `${p.name} à seulement ${dist} km !`,
-          playerName: p.name,
-          playerColor: p.color,
-        });
-      } else if (dist <= 1000) pts = 4;
-      else if (dist <= 2200) pts = 3;
-      else if (dist <= 4000) pts = 2;
-      else if (dist <= 6500) pts = 1;
-      deltas[p.id] = pts * mult;
-      p.score += pts * mult;
+
+    const victimId = this.pickWolfMajorityVictim(game);
+    game.pendingWolfVictimId = victimId;
+
+    const witchId = this.getLoupAliveIds(game).find((id) => game.roles[id] === 'sorciere');
+    if (witchId && (game.witchLifeAvailable || game.witchDeathAvailable)) {
+      game.phase = 'night_witch';
+      game.witchDecision = null;
+      const dur = 25_000;
+      game.phaseEndsAt = Date.now() + dur;
+      game.phaseDurationMs = dur;
+      this.broadcast(room);
+      this.scheduleTimer(room, dur, () => {
+        if (room.activeGame === game && game.phase === 'night_witch') {
+          this.resolveLoupNightAndDawn(room);
+        }
+      });
+      return;
     }
-    game.distancesKm = distancesKm;
-    game.perfectIds = perfectIds;
-    game.roundDeltas = deltas;
-    game.phase = 'round_result';
-    this.applyRoundStats(room, deltas, perfectIds);
-    this.scheduleAutoNextResult(room, true);
-    this.broadcast(room);
+
+    this.resolveLoupNightAndDawn(room);
   }
 
-  // =========================================================================
-  // GAME 12 : ZOOM MYSTÈRE
-  // =========================================================================
+  private killLoupPlayer(
+    room: InternalRoom,
+    game: InternalLoupGame,
+    targetId: string,
+    cause: string,
+    summary: string[]
+  ): void {
+    if (!game.alive[targetId]) return;
+    game.alive[targetId] = false;
+    game.deathCause[targetId] = cause;
 
-  private startZoomRound(room: InternalRoom, round: number): void {
-    room.skipVoters.clear();
-    const pool = filterByPack(ZOOM_ITEMS, room.settings.contentPack);
-    const item = this.pickQuizItem(pool, room.usedZoomKeys);
-    const durationMs = this.scaleDuration(room, 15_000);
-    const now = Date.now();
-    const game: InternalZoomGame = {
-      gameId: 'zoom-mystere',
-      phase: 'guessing',
-      round,
-      totalRounds: room.settings.zoomRounds,
-      sceneKey: item.sceneKey,
-      category: item.category,
-      options: shuffle([item.answer, ...item.distractors]),
-      answer: item.answer,
-      aliases: item.aliases,
-      fact: item.fact,
-      guesses: {},
-      winnerId: null,
-      roundDeltas: null,
-      perfectIds: [],
-      isDoubleRound: this.isFinalDoubleRound(room, round, room.settings.zoomRounds),
-      startedAt: now,
-      phaseEndsAt: now + durationMs,
-      phaseDurationMs: durationMs,
-    };
-    room.activeGame = game;
+    const name = this.getPlayerName(room, targetId);
+    const roleLabel = LOUP_ROLES_META[game.roles[targetId]].name;
+    const roleSuffix = game.revealRoleOnDeath ? ` (${roleLabel})` : '';
+    const msg = `${name}${roleSuffix} — ${cause}.`;
+    summary.push(msg);
+    this.pushLoupEvent(game, 'death', msg);
+
+    if (game.roles[targetId] === 'chasseur' && !game.pendingHunters.includes(targetId)) {
+      game.pendingHunters.push(targetId);
+      const hunterNote = `${name} était Chasseur et peut emporter une cible !`;
+      summary.push(hunterNote);
+      this.pushLoupEvent(game, 'hunter', hunterNote);
+    }
+
+    // Cascade lover heartbreak
+    if (game.lovers) {
+      const [a, b] = game.lovers;
+      const partnerId = targetId === a ? b : targetId === b ? a : null;
+      if (partnerId && game.alive[partnerId]) {
+        const partnerName = this.getPlayerName(room, partnerId);
+        const loveMsg = `${partnerName} meurt de chagrin d’avoir perdu sa moitié !`;
+        summary.push(loveMsg);
+        this.pushLoupEvent(game, 'lover', loveMsg);
+        this.killLoupPlayer(room, game, partnerId, 'Mort(e) de chagrin', summary);
+      }
+    }
+  }
+
+  private resolveLoupNightAndDawn(room: InternalRoom): void {
+    const game = room.activeGame;
+    if (!game || game.gameId !== 'loup-garou') return;
+    if (room.timer) {
+      clearTimeout(room.timer);
+      room.timer = null;
+    }
+
+    const summary: string[] = [];
+    const savedByWitch = Boolean(game.witchDecision?.save && game.witchLifeAvailable && game.pendingWolfVictimId);
+    if (savedByWitch) game.witchLifeAvailable = false;
+
+    const poisonedId =
+      game.witchDecision?.poisonId && game.witchDeathAvailable && game.alive[game.witchDecision.poisonId]
+        ? game.witchDecision.poisonId
+        : null;
+    if (poisonedId) game.witchDeathAvailable = false;
+
+    // 1. Wolf attack
+    if (game.pendingWolfVictimId && game.alive[game.pendingWolfVictimId]) {
+      const vic = game.pendingWolfVictimId;
+      const protectedByGuard = game.gardeTargetId === vic;
+      if (protectedByGuard || savedByWitch) {
+        // Silent save!
+      } else if (game.roles[vic] === 'ancien' && !game.ancienShieldUsed) {
+        game.ancienShieldUsed = true;
+      } else {
+        this.killLoupPlayer(room, game, vic, 'Dévoré(e) par les loups', summary);
+      }
+    }
+
+    // 2. White Wolf solo attack (even nights)
+    if (game.loupBlancTargetId && game.alive[game.loupBlancTargetId]) {
+      if (game.gardeTargetId !== game.loupBlancTargetId) {
+        this.killLoupPlayer(room, game, game.loupBlancTargetId, 'Tué(e) dans son sommeil', summary);
+      }
+    }
+
+    // 3. Witch poison (ignores guard/ancien)
+    if (poisonedId && game.alive[poisonedId]) {
+      this.killLoupPlayer(room, game, poisonedId, 'Empoisonné(e)', summary);
+    }
+
+    // 4. Update Garde memory
+    game.lastProtectedId = game.gardeTargetId;
+
+    // 5. Corbeau mark for the upcoming day vote
+    if (game.corbeauTargetId && game.alive[game.corbeauTargetId]) {
+      game.cursedPlayerId = game.corbeauTargetId;
+      const cname = this.getPlayerName(room, game.corbeauTargetId);
+      const cmsg = `Le Corbeau a maudit ${cname} (+2 voix contre lui aujourd’hui).`;
+      summary.push(cmsg);
+      this.pushLoupEvent(game, 'cursed', cmsg);
+    }
+
+    if (summary.filter((s) => !s.includes('Corbeau')).length === 0) {
+      summary.unshift('Le village s’éveille en paix : personne n’a été éliminé cette nuit !');
+      this.pushLoupEvent(game, 'no_death', 'Nuit calme : aucune victime au lever du jour.');
+    }
+
+    game.lastDawnSummary = summary;
+    game.phase = 'dawn';
+    game.hunterSource = 'dawn';
+    const dur = 8_000;
+    game.phaseEndsAt = Date.now() + dur;
+    game.phaseDurationMs = dur;
     this.broadcast(room);
-    this.scheduleTimer(room, durationMs, () => {
-      if (room.activeGame === game && game.phase === 'guessing') {
-        this.finishZoomRound(room);
+
+    this.scheduleTimer(room, dur, () => {
+      if (room.activeGame === game && game.phase === 'dawn') {
+        this.advanceLoupAfterAnnouncement(room);
       }
     });
   }
 
-  public zoomSubmitGuess(socketId: string, guessRaw: unknown): { ok: boolean; error?: string } {
+  private advanceLoupAfterAnnouncement(room: InternalRoom): void {
+    const game = room.activeGame;
+    if (!game || game.gameId !== 'loup-garou') return;
+    if (room.timer) {
+      clearTimeout(room.timer);
+      room.timer = null;
+    }
+
+    // Pending hunter shot always resolves before checking winner or continuing
+    if (game.pendingHunters.length > 0) {
+      const hunterId = game.pendingHunters[0];
+      game.phase = 'hunter_shot';
+      const dur = 25_000;
+      game.phaseEndsAt = Date.now() + dur;
+      game.phaseDurationMs = dur;
+      this.broadcast(room);
+
+      this.scheduleTimer(room, dur, () => {
+        if (room.activeGame === game && game.phase === 'hunter_shot' && game.pendingHunters[0] === hunterId) {
+          const targets = this.getLoupAliveIds(game).filter((id) => id !== hunterId);
+          const pickId = targets.length > 0 ? targets[crypto.randomInt(0, targets.length)] : null;
+          this.executeHunterShot(room, hunterId, pickId);
+        }
+      });
+      return;
+    }
+
+    const winner = this.checkLoupWinner(game);
+    if (winner) {
+      this.finishLoupGame(room, winner);
+      return;
+    }
+
+    if (game.hunterSource === 'dawn') {
+      game.phase = 'day_vote';
+      game.dayVotes = {};
+      const dur = Math.max(20_000, this.scaleDuration(room, (room.settings.loupDaySeconds || 75) * 1000));
+      game.phaseEndsAt = Date.now() + dur;
+      game.phaseDurationMs = dur;
+      this.broadcast(room);
+
+      this.scheduleTimer(room, dur, () => {
+        if (room.activeGame === game && game.phase === 'day_vote') {
+          this.resolveLoupDayVote(room);
+        }
+      });
+    } else {
+      game.day += 1;
+      this.enterLoupNight(room);
+    }
+  }
+
+  private executeHunterShot(room: InternalRoom, hunterId: string, targetId: string | null): void {
+    const game = room.activeGame;
+    if (!game || game.gameId !== 'loup-garou') return;
+    if (room.timer) {
+      clearTimeout(room.timer);
+      room.timer = null;
+    }
+    game.pendingHunters.shift();
+    const summary: string[] = [];
+    if (targetId && game.alive[targetId]) {
+      const hName = this.getPlayerName(room, hunterId);
+      this.killLoupPlayer(room, game, targetId, `Abattu(e) par le Chasseur (${hName})`, summary);
+    } else {
+      summary.push('Le Chasseur rend son dernier souffle sans tirer.');
+      this.pushLoupEvent(game, 'info', 'Le Chasseur n’a tiré sur personne.');
+    }
+    game.lastDawnSummary = summary;
+    game.phase = game.hunterSource === 'dawn' ? 'dawn' : 'day_result';
+    const dur = 5_500;
+    game.phaseEndsAt = Date.now() + dur;
+    game.phaseDurationMs = dur;
+    this.broadcast(room);
+
+    this.scheduleTimer(room, dur, () => {
+      if (room.activeGame === game && (game.phase === 'dawn' || game.phase === 'day_result')) {
+        this.advanceLoupAfterAnnouncement(room);
+      }
+    });
+  }
+
+  private computeLoupDayCounts(game: InternalLoupGame): Record<string, number> {
+    const counts: Record<string, number> = {};
+    if (game.cursedPlayerId && game.alive[game.cursedPlayerId]) {
+      counts[game.cursedPlayerId] = 2;
+    }
+    for (const [voterId, targetId] of Object.entries(game.dayVotes)) {
+      if (!game.alive[voterId] || game.idiotRevealed[voterId]) continue;
+      counts[targetId] = (counts[targetId] || 0) + 1;
+    }
+    return counts;
+  }
+
+  private resolveLoupDayVote(room: InternalRoom): void {
+    const game = room.activeGame;
+    if (!game || game.gameId !== 'loup-garou') return;
+    if (room.timer) {
+      clearTimeout(room.timer);
+      room.timer = null;
+    }
+
+    const counts = this.computeLoupDayCounts(game);
+    const maxVotes = Math.max(0, ...Object.values(counts));
+    const leaders = maxVotes > 0 ? Object.keys(counts).filter((k) => counts[k] === maxVotes) : [];
+    const summary: string[] = [];
+
+    if (leaders.length !== 1 || leaders[0] === 'skip') {
+      summary.push('Le village ne s’est pas mis d’accord : personne n’est éliminé aujourd’hui.');
+      this.pushLoupEvent(game, 'no_death', 'Vote indécis ou passé : aucune élimination.');
+    } else {
+      const targetId = leaders[0];
+      const name = this.getPlayerName(room, targetId);
+      if (game.roles[targetId] === 'idiot' && !game.idiotRevealed[targetId]) {
+        game.idiotRevealed[targetId] = true;
+        const msg = `${name} était l’Idiot du Village ! Il est gracié et survit, mais perd son droit de vote.`;
+        summary.push(msg);
+        this.pushLoupEvent(game, 'idiot', msg);
+      } else {
+        this.killLoupPlayer(room, game, targetId, 'Éliminé(e) par le village', summary);
+      }
+    }
+
+    game.lastDawnSummary = summary;
+    game.phase = 'day_result';
+    game.hunterSource = 'day_result';
+    const dur = 7_000;
+    game.phaseEndsAt = Date.now() + dur;
+    game.phaseDurationMs = dur;
+    this.broadcast(room);
+
+    this.scheduleTimer(room, dur, () => {
+      if (room.activeGame === game && game.phase === 'day_result') {
+        this.advanceLoupAfterAnnouncement(room);
+      }
+    });
+  }
+
+  private checkLoupWinner(game: InternalLoupGame): LoupCamp | null {
+    const aliveIds = this.getLoupAliveIds(game);
+    if (aliveIds.length === 0) return 'village';
+
+    // Amoureux last 2 standing
+    if (game.lovers) {
+      const [a, b] = game.lovers;
+      if (aliveIds.length === 2 && game.alive[a] && game.alive[b]) {
+        return 'amoureux';
+      }
+    }
+
+    const aliveWolves = aliveIds.filter((id) => this.isWolfRole(game.roles[id]));
+    const aliveNonWolves = aliveIds.length - aliveWolves.length;
+    const whiteWolfAlive = aliveIds.some((id) => game.roles[id] === 'loup_blanc');
+
+    // Loup Blanc wins alone
+    if (aliveIds.length === 1 && whiteWolfAlive) {
+      return 'loup_blanc';
+    }
+
+    if (aliveWolves.length === 0) {
+      return 'village';
+    }
+
+    // Wolves outnumber/equal villagers (unless only Loup Blanc vs Loup remain)
+    if (aliveNonWolves === 0 && !whiteWolfAlive) {
+      return 'loups';
+    }
+    if (aliveWolves.length >= aliveNonWolves && !(whiteWolfAlive && aliveWolves.length >= 2 && aliveNonWolves === 0)) {
+      if (!(whiteWolfAlive && aliveNonWolves === 0)) {
+        // Mixed villagers still alive: wolves win if wolves >= villagers and no white wolf betrayal imminent
+        if (!whiteWolfAlive || aliveWolves.length > aliveNonWolves + 1) {
+          return 'loups';
+        }
+        // If white wolf + normal wolf vs <=1 villager, let the duel continue unless 0 villagers
+      }
+    }
+    return null;
+  }
+
+  private finishLoupGame(room: InternalRoom, winnerCamp: LoupCamp): void {
+    const game = room.activeGame;
+    if (!game || game.gameId !== 'loup-garou') return;
+    if (room.timer) {
+      clearTimeout(room.timer);
+      room.timer = null;
+    }
+
+    const winnerIds: string[] = [];
+    for (const pid of Object.keys(game.roles)) {
+      const role = game.roles[pid];
+      if (winnerCamp === 'amoureux') {
+        if (game.lovers && (game.lovers[0] === pid || game.lovers[1] === pid)) winnerIds.push(pid);
+      } else if (winnerCamp === 'loup_blanc') {
+        if (role === 'loup_blanc') winnerIds.push(pid);
+      } else if (winnerCamp === 'loups') {
+        if (role === 'loup' || role === 'loup_blanc') winnerIds.push(pid);
+      } else {
+        if (!this.isWolfRole(role)) winnerIds.push(pid);
+      }
+    }
+
+    const deltas: Record<string, number> = {};
+    for (const p of room.players) {
+      if (winnerIds.includes(p.id)) {
+        const pts = 5 + (game.alive[p.id] ? 2 : 0);
+        deltas[p.id] = pts;
+        p.score += pts;
+        p.gold += game.alive[p.id] ? 120 : 80;
+      } else {
+        deltas[p.id] = 0;
+      }
+    }
+
+    game.winnerCamp = winnerCamp;
+    game.winnerIds = winnerIds;
+    game.roundDeltas = deltas;
+    game.phase = 'round_result';
+    game.phaseEndsAt = null;
+    game.phaseDurationMs = 0;
+
+    this.pushLoupEvent(game, 'info', `Victoire : ${LOUP_CAMP_LABEL[winnerCamp].label} !`);
+    this.addSouvenir(room, {
+      kind: 'winner',
+      gameId: 'loup-garou',
+      title: `Loup-Garou : ${LOUP_CAMP_LABEL[winnerCamp].label}`,
+      subtitle: `${winnerIds.map((id) => this.getPlayerName(room, id)).join(', ')}`,
+    });
+    this.applyRoundStats(room, deltas, winnerIds);
+    this.broadcast(room);
+  }
+
+  private checkLoupPhaseComplete(room: InternalRoom): void {
+    const game = room.activeGame;
+    if (!game || game.gameId !== 'loup-garou') return;
+
+    if (game.phase === 'night') {
+      const { actorIds, readyIds } = this.getLoupNightActors(game);
+      if (actorIds.length === 0 || readyIds.length >= actorIds.length) {
+        this.finishLoupNightPhase(room);
+      }
+    } else if (game.phase === 'day_vote') {
+      const eligible = this.getLoupAliveIds(game).filter((id) => !game.idiotRevealed[id]);
+      if (eligible.length > 0 && eligible.every((id) => Boolean(game.dayVotes[id]))) {
+        this.resolveLoupDayVote(room);
+      }
+    }
+  }
+
+  public loupNightAction(
+    socketId: string,
+    payload: { action?: unknown; targetId?: unknown; targetId2?: unknown }
+  ): { ok: boolean; error?: string; revealedRole?: LoupRole } {
     const session = this.getSession(socketId);
     if (!session) return { ok: false, error: 'Non connecté.' };
     const { room, player } = session;
     const game = room.activeGame;
-    if (!game || game.gameId !== 'zoom-mystere' || game.phase !== 'guessing') {
-      return { ok: false, error: 'Phase invalide.' };
+    if (!game || game.gameId !== 'loup-garou' || game.phase !== 'night') {
+      return { ok: false, error: 'La nuit n’est pas active.' };
     }
-    if (game.guesses[player.id]?.correct) {
+    if (!game.alive[player.id]) {
+      return { ok: false, error: 'Les joueurs éliminés ne peuvent plus agir.' };
+    }
+
+    const role = game.roles[player.id];
+    const action = String(payload?.action || '');
+    const targetId = String(payload?.targetId || '');
+    const targetId2 = String(payload?.targetId2 || '');
+
+    if (action === 'wolf_vote' && this.isWolfRole(role)) {
+      if (!game.alive[targetId] || this.isWolfRole(game.roles[targetId])) {
+        return { ok: false, error: 'Cible invalide pour la meute.' };
+      }
+      game.wolfVotes[player.id] = targetId;
+      this.broadcast(room);
+      this.checkLoupPhaseComplete(room);
       return { ok: true };
     }
-    const clean = sanitizeText(guessRaw, 48);
-    if (!clean) return { ok: false, error: 'Réponse vide.' };
-    const candidates = [game.answer, ...game.aliases];
-    const correct = candidates.some((c) => isCloseFrenchMatch(clean, c));
-    game.guesses[player.id] = { text: clean, correct, at: Date.now() };
-    this.broadcast(room);
-    this.checkZoomComplete(room);
+
+    if (action === 'loup_blanc_kill' && role === 'loup_blanc' && game.day % 2 === 0) {
+      if (targetId === 'skip') {
+        game.loupBlancTargetId = null;
+        game.loupBlancActed = true;
+      } else if (game.alive[targetId] && targetId !== player.id && this.isWolfRole(game.roles[targetId])) {
+        game.loupBlancTargetId = targetId;
+        game.loupBlancActed = true;
+      } else {
+        return { ok: false, error: 'Choisis un autre loup ou passe.' };
+      }
+      this.broadcast(room);
+      this.checkLoupPhaseComplete(room);
+      return { ok: true };
+    }
+
+    if (action === 'voyante_peek' && role === 'voyante') {
+      if (game.voyanteActed) return { ok: false, error: 'Tu as déjà sondé cette nuit.' };
+      if (!game.alive[targetId] || targetId === player.id) {
+        return { ok: false, error: 'Choisis un autre joueur vivant.' };
+      }
+      const seenRole = game.roles[targetId];
+      game.inspections.push({ targetId, role: seenRole, day: game.day });
+      game.voyanteActed = true;
+      this.broadcast(room);
+      this.checkLoupPhaseComplete(room);
+      return { ok: true, revealedRole: seenRole };
+    }
+
+    if (action === 'garde_protect' && role === 'garde') {
+      if (game.gardeActed) return { ok: false, error: 'Tu as déjà protégé cette nuit.' };
+      if (!game.alive[targetId]) return { ok: false, error: 'Cible invalide.' };
+      if (targetId === game.lastProtectedId) {
+        return { ok: false, error: 'Tu ne peux pas protéger la même personne deux nuits de suite.' };
+      }
+      game.gardeTargetId = targetId;
+      game.gardeActed = true;
+      this.broadcast(room);
+      this.checkLoupPhaseComplete(room);
+      return { ok: true };
+    }
+
+    if (action === 'cupidon_link' && role === 'cupidon' && game.day === 1) {
+      if (game.cupidonActed) return { ok: false, error: 'Cupidon a déjà tiré ses flèches.' };
+      if (!game.alive[targetId] || !game.alive[targetId2] || targetId === targetId2) {
+        return { ok: false, error: 'Choisis deux joueurs différents.' };
+      }
+      game.lovers = [targetId, targetId2];
+      game.cupidonActed = true;
+      this.broadcast(room);
+      this.checkLoupPhaseComplete(room);
+      return { ok: true };
+    }
+
+    if (action === 'corbeau_curse' && role === 'corbeau') {
+      if (game.corbeauActed) return { ok: false, error: 'Tu as déjà agi cette nuit.' };
+      if (!game.alive[targetId] || targetId === player.id) {
+        return { ok: false, error: 'Choisis un autre joueur vivant.' };
+      }
+      game.corbeauTargetId = targetId;
+      game.corbeauActed = true;
+      this.broadcast(room);
+      this.checkLoupPhaseComplete(room);
+      return { ok: true };
+    }
+
+    return { ok: false, error: 'Action non autorisée pour ton rôle.' };
+  }
+
+  public loupWitchAction(
+    socketId: string,
+    payload: { save?: unknown; poisonId?: unknown }
+  ): { ok: boolean; error?: string } {
+    const session = this.getSession(socketId);
+    if (!session) return { ok: false, error: 'Non connecté.' };
+    const { room, player } = session;
+    const game = room.activeGame;
+    if (!game || game.gameId !== 'loup-garou' || game.phase !== 'night_witch') {
+      return { ok: false, error: 'Ce n’est pas le tour de la Sorcière.' };
+    }
+    if (game.roles[player.id] !== 'sorciere' || !game.alive[player.id]) {
+      return { ok: false, error: 'Seule la Sorcière peut jouer ici.' };
+    }
+
+    const save = Boolean(payload?.save && game.witchLifeAvailable && game.pendingWolfVictimId);
+    const rawPoison = payload?.poisonId ? String(payload.poisonId) : null;
+    const poisonId =
+      rawPoison && game.witchDeathAvailable && game.alive[rawPoison] && rawPoison !== player.id
+        ? rawPoison
+        : null;
+
+    game.witchDecision = { save, poisonId };
+    this.resolveLoupNightAndDawn(room);
     return { ok: true };
   }
 
-  private checkZoomComplete(room: InternalRoom): void {
+  public loupDayVote(socketId: string, targetIdRaw: unknown): { ok: boolean; error?: string } {
+    const session = this.getSession(socketId);
+    if (!session) return { ok: false, error: 'Non connecté.' };
+    const { room, player } = session;
     const game = room.activeGame;
-    if (!game || game.gameId !== 'zoom-mystere' || game.phase !== 'guessing') return;
-    const active = room.players.filter((p) => p.connected);
-    if (active.length > 0 && active.every((p) => Boolean(game.guesses[p.id]))) {
-      this.finishZoomRound(room);
+    if (!game || game.gameId !== 'loup-garou' || game.phase !== 'day_vote') {
+      return { ok: false, error: 'Le vote du village n’est pas ouvert.' };
     }
-  }
+    if (!game.alive[player.id]) return { ok: false, error: 'Les éliminés ne votent plus.' };
+    if (game.idiotRevealed[player.id]) return { ok: false, error: 'L’Idiot du Village ne peut plus voter.' };
 
-  private finishZoomRound(room: InternalRoom): void {
-    const game = room.activeGame;
-    if (!game || game.gameId !== 'zoom-mystere') return;
-    if (room.timer) {
-      clearTimeout(room.timer);
-      room.timer = null;
+    const targetId = String(targetIdRaw || '');
+    if (targetId !== 'skip' && (!game.alive[targetId] || targetId === player.id)) {
+      return { ok: false, error: 'Cible de vote invalide.' };
     }
-    const mult = game.isDoubleRound ? 2 : 1;
-    const deltas: Record<string, number> = {};
-    const solvers = Object.entries(game.guesses)
-      .filter(([, entry]) => entry.correct)
-      .sort((a, b) => a[1].at - b[1].at);
-    const winnerId = solvers[0]?.[0] || null;
-    const perfectIds: string[] = [];
-
-    for (const p of room.players) {
-      const g = game.guesses[p.id];
-      if (!g || !g.correct) {
-        deltas[p.id] = 0;
-        continue;
-      }
-      const elapsedRatio = Math.min(1, Math.max(0, (g.at - game.startedAt) / Math.max(1, game.phaseDurationMs)));
-      const speedBonus = Math.round((1 - elapsedRatio) * 3);
-      const pts = 2 + speedBonus + (p.id === winnerId ? 1 : 0);
-      if (p.id === winnerId) perfectIds.push(p.id);
-      deltas[p.id] = pts * mult;
-      p.score += pts * mult;
-    }
-    game.winnerId = winnerId;
-    game.perfectIds = perfectIds;
-    game.roundDeltas = deltas;
-    game.phase = 'round_result';
-    this.applyRoundStats(room, deltas, perfectIds);
-    this.scheduleAutoNextResult(room, true);
+    game.dayVotes[player.id] = targetId;
     this.broadcast(room);
+    this.checkLoupPhaseComplete(room);
+    return { ok: true };
   }
+
+  public loupHunterShoot(socketId: string, targetIdRaw: unknown): { ok: boolean; error?: string } {
+    const session = this.getSession(socketId);
+    if (!session) return { ok: false, error: 'Non connecté.' };
+    const { room, player } = session;
+    const game = room.activeGame;
+    if (!game || game.gameId !== 'loup-garou' || game.phase !== 'hunter_shot') {
+      return { ok: false, error: 'Aucun tir du Chasseur en cours.' };
+    }
+    if (game.pendingHunters[0] !== player.id) {
+      return { ok: false, error: 'Seul le Chasseur désigné peut tirer.' };
+    }
+    const targetId = String(targetIdRaw || '');
+    if (!game.alive[targetId] || targetId === player.id) {
+      return { ok: false, error: 'Choisis un joueur vivant.' };
+    }
+    this.executeHunterShot(room, player.id, targetId);
+    return { ok: true };
+  }
+
+  public loupAdvancePhase(socketId: string): { ok: boolean; error?: string } {
+    const session = this.getSession(socketId);
+    if (!session) return { ok: false, error: 'Non connecté.' };
+    const { room, player } = session;
+    if (room.hostId !== player.id) return { ok: false, error: 'Seul l’hôte peut avancer la phase.' };
+    const game = room.activeGame;
+    if (!game || game.gameId !== 'loup-garou') return { ok: false, error: 'Partie invalide.' };
+
+    if (game.phase === 'role_reveal') {
+      this.enterLoupNight(room);
+    } else if (game.phase === 'dawn' || game.phase === 'day_result') {
+      this.advanceLoupAfterAnnouncement(room);
+    } else if (game.phase === 'day_vote') {
+      this.resolveLoupDayVote(room);
+    }
+    return { ok: true };
+  }
+
 
   // =========================================================================
   // PER-PLAYER AUTHORITATIVE PROJECTION (ANTI-CHEAT)
@@ -4504,7 +5001,7 @@ export class GameEngine {
       } else if (room.activeGame.gameId === 'spectre') {
         activeGame = this.projectSpectreState(room.activeGame, viewerId);
       } else if (room.activeGame.gameId === 'mega-bourse') {
-        activeGame = this.projectBourseState(room.activeGame, viewerId);
+        activeGame = this.projectBourseState(room, room.activeGame, viewerId);
       } else if (room.activeGame.gameId === 'qui-de-nous') {
         activeGame = this.projectQuiState(room.activeGame, viewerId);
       } else if (room.activeGame.gameId === 'la-question') {
@@ -4517,12 +5014,8 @@ export class GameEngine {
         activeGame = this.projectThermoState(room.activeGame, viewerId);
       } else if (room.activeGame.gameId === 'juste-prix') {
         activeGame = this.projectPrixState(room.activeGame, viewerId);
-      } else if (room.activeGame.gameId === 'chrono-frise') {
-        activeGame = this.projectChronoState(room.activeGame, viewerId);
-      } else if (room.activeGame.gameId === 'ou-carte') {
-        activeGame = this.projectCarteState(room.activeGame, viewerId);
-      } else if (room.activeGame.gameId === 'zoom-mystere') {
-        activeGame = this.projectZoomState(room.activeGame, viewerId);
+      } else if (room.activeGame.gameId === 'loup-garou') {
+        activeGame = this.projectLoupState(room.activeGame, viewerId);
       } else if (ARCADE_GAME_IDS.has(room.activeGame.gameId)) {
         activeGame = buildArcadePublicState(room.activeGame as InternalArcadeState, viewerId);
       }
@@ -4610,79 +5103,107 @@ export class GameEngine {
     };
   }
 
-  private projectChronoState(game: InternalChronoGame, viewerId: string): ChronoFrisePublicState {
-    const isResult = game.phase === 'round_result';
-    return {
-      gameId: 'chrono-frise',
-      phase: game.phase,
-      round: game.round,
-      totalRounds: game.totalRounds,
-      eventTitle: game.eventTitle,
-      sceneKey: game.sceneKey,
-      category: game.category,
-      minYear: game.minYear,
-      maxYear: game.maxYear,
-      submittedIds: Object.keys(game.guesses),
-      myGuess: game.guesses[viewerId] ?? null,
-      targetYear: isResult ? game.targetYear : null,
-      fact: isResult ? game.fact : null,
-      guesses: isResult ? { ...game.guesses } : null,
-      roundDeltas: isResult && game.roundDeltas ? { ...game.roundDeltas } : null,
-      perfectIds: isResult ? [...game.perfectIds] : [],
-      isDoubleRound: game.isDoubleRound,
-      phaseEndsAt: game.phaseEndsAt,
-      phaseDurationMs: game.phaseDurationMs,
-    };
-  }
+  private projectLoupState(game: InternalLoupGame, viewerId: string): LoupGarouPublicState {
+    const isEnd = game.phase === 'round_result';
+    const isTv = viewerId === '__tv__';
+    const myRole = isTv ? null : (game.roles[viewerId] ?? null);
+    const isWolf = myRole ? this.isWolfRole(myRole) : false;
+    const isVoyante = myRole === 'voyante';
+    const isSorciere = myRole === 'sorciere';
+    const isGarde = myRole === 'garde';
+    const isLover = Boolean(game.lovers && (game.lovers[0] === viewerId || game.lovers[1] === viewerId));
+    const myAlive = isTv ? false : Boolean(game.alive[viewerId]);
 
-  private projectCarteState(game: InternalCarteGame, viewerId: string): OuCartePublicState {
-    const isResult = game.phase === 'round_result';
-    return {
-      gameId: 'ou-carte',
-      phase: game.phase,
-      round: game.round,
-      totalRounds: game.totalRounds,
-      clueTitle: game.clueTitle,
-      clueHint: game.clueHint,
-      sceneKey: game.sceneKey,
-      submittedIds: Object.keys(game.pins),
-      myPin: game.pins[viewerId] ?? null,
-      targetPin: isResult ? { ...game.targetPin } : null,
-      targetLabel: isResult ? game.targetLabel : null,
-      fact: isResult ? game.fact : null,
-      pins: isResult ? { ...game.pins } : null,
-      distancesKm: isResult && game.distancesKm ? { ...game.distancesKm } : null,
-      roundDeltas: isResult && game.roundDeltas ? { ...game.roundDeltas } : null,
-      perfectIds: isResult ? [...game.perfectIds] : [],
-      isDoubleRound: game.isDoubleRound,
-      phaseEndsAt: game.phaseEndsAt,
-      phaseDurationMs: game.phaseDurationMs,
-    };
-  }
+    const { actorIds, readyIds } = this.getLoupNightActors(game);
+    const myLoverId = isLover && game.lovers
+      ? (game.lovers[0] === viewerId ? game.lovers[1] : game.lovers[0])
+      : null;
 
-  private projectZoomState(game: InternalZoomGame, viewerId: string): ZoomMysterePublicState {
-    const isResult = game.phase === 'round_result';
-    const myEntry = game.guesses[viewerId];
+    const myFellowWolves = isWolf
+      ? Object.keys(game.roles).filter((id) => id !== viewerId && this.isWolfRole(game.roles[id]))
+      : [];
+
+    const myWolfVotes: Record<string, string> = {};
+    if (isWolf && game.phase === 'night') {
+      for (const [wid, tid] of Object.entries(game.wolfVotes)) {
+        myWolfVotes[wid] = tid;
+      }
+    }
+
+    const players = Object.keys(game.roles).map((id) => {
+      const alive = Boolean(game.alive[id]);
+      const showRole =
+        isEnd ||
+        (!alive && game.revealRoleOnDeath) ||
+        Boolean(game.idiotRevealed[id]);
+      return {
+        id,
+        alive,
+        revealedRole: showRole ? game.roles[id] : null,
+        isIdiotRevealed: Boolean(game.idiotRevealed[id]),
+        isCursed: Boolean(game.cursedPlayerId === id && alive && (game.phase === 'dawn' || game.phase === 'day_vote')),
+        deathCause: !alive ? (game.deathCause[id] ?? null) : null,
+      };
+    });
+
+    const myActionDone = (() => {
+      if (isTv || !myAlive) return true;
+      if (game.phase === 'night') {
+        if (myRole === 'loup') return Boolean(game.wolfVotes[viewerId]);
+        if (myRole === 'loup_blanc') {
+          const needSolo = game.day % 2 === 0 && Object.keys(game.roles).some((id) => id !== viewerId && game.alive[id] && this.isWolfRole(game.roles[id]));
+          return Boolean(game.wolfVotes[viewerId]) && (!needSolo || game.loupBlancActed);
+        }
+        if (myRole === 'voyante') return game.voyanteActed;
+        if (myRole === 'garde') return game.gardeActed;
+        if (myRole === 'cupidon' && game.day === 1) return game.cupidonActed;
+        if (myRole === 'corbeau') return game.corbeauActed;
+        return true;
+      }
+      if (game.phase === 'night_witch') {
+        return !isSorciere || Boolean(game.witchDecision);
+      }
+      if (game.phase === 'day_vote') {
+        return Boolean(game.dayVotes[viewerId]) || Boolean(game.idiotRevealed[viewerId]);
+      }
+      return false;
+    })();
+
     return {
-      gameId: 'zoom-mystere',
+      gameId: 'loup-garou',
       phase: game.phase,
       round: game.round,
       totalRounds: game.totalRounds,
-      sceneKey: game.sceneKey,
-      category: game.category,
-      options: [...game.options],
-      submittedIds: Object.keys(game.guesses),
-      solvedIds: Object.entries(game.guesses)
-        .filter(([, g]) => g.correct)
-        .map(([id]) => id),
-      myGuess: myEntry?.text ?? null,
-      myCorrect: myEntry ? myEntry.correct : null,
-      answer: isResult ? game.answer : null,
-      fact: isResult ? game.fact : null,
-      winnerId: isResult ? game.winnerId : null,
-      roundDeltas: isResult && game.roundDeltas ? { ...game.roundDeltas } : null,
-      perfectIds: isResult ? [...game.perfectIds] : [],
-      isDoubleRound: game.isDoubleRound,
+      day: game.day,
+      revealRoleOnDeath: game.revealRoleOnDeath,
+      enabledRoles: [...game.enabledRoles],
+      roleCounts: { ...game.roleCounts },
+      players,
+      events: game.events.slice(0, 20),
+      lastDawnSummary: [...game.lastDawnSummary],
+      myRole,
+      myAlive,
+      myCanVoteDay: myAlive && !game.idiotRevealed[viewerId],
+      myFellowWolves,
+      myWolfVotes,
+      myLoverId,
+      myActionDone,
+      myInspections: isVoyante ? [...game.inspections] : [],
+      myLastProtectedId: isGarde ? game.lastProtectedId : null,
+      myWitchLifeAvailable: isSorciere ? game.witchLifeAvailable : false,
+      myWitchDeathAvailable: isSorciere ? game.witchDeathAvailable : false,
+      myWitchVictimId: isSorciere && game.phase === 'night_witch' ? game.pendingWolfVictimId : null,
+      myWitchDecision: isSorciere ? game.witchDecision : null,
+      dayVotes: { ...game.dayVotes },
+      dayVoteCounts: this.computeLoupDayCounts(game),
+      myDayVote: isTv ? null : (game.dayVotes[viewerId] ?? null),
+      cursedPlayerId: game.cursedPlayerId,
+      hunterId: game.phase === 'hunter_shot' ? (game.pendingHunters[0] ?? null) : null,
+      nightReadyCount: readyIds.length,
+      nightTotalActors: actorIds.length,
+      winnerCamp: isEnd ? game.winnerCamp : null,
+      winnerIds: isEnd ? [...game.winnerIds] : [],
+      roundDeltas: isEnd && game.roundDeltas ? { ...game.roundDeltas } : null,
       phaseEndsAt: game.phaseEndsAt,
       phaseDurationMs: game.phaseDurationMs,
     };
@@ -4760,15 +5281,24 @@ export class GameEngine {
     };
   }
 
-  private projectBourseState(game: InternalBourseGame, viewerId: string): MegaBoursePublicState {
-    const revealedSet = new Set(game.revealOrder.slice(0, game.revealCursor));
+  private projectBourseState(room: InternalRoom, game: InternalBourseGame, viewerId: string): MegaBoursePublicState {
     const isResult = game.phase === 'round_result';
+    const current = game.pouches[game.spotlightIndex];
+    const currentRatings = current ? (game.ratings[current.aliasId] || {}) : {};
+    const currentEligibleVoters = current
+      ? room.players.filter((p) => p.connected && p.id !== current.ownerId).length
+      : 0;
 
     const pouches: AnonymousPouch[] = game.pouches.map((pouch) => {
-      const showIdentity = isResult || (game.phase === 'reveal' && revealedSet.has(pouch.aliasId));
-      const buyerIds = Object.entries(game.votes)
-        .filter(([, alias]) => alias === pouch.aliasId)
-        .map(([voterId]) => voterId);
+      const ratingsForPouch = Object.values(game.ratings[pouch.aliasId] || {});
+      let cool = 0;
+      let meh = 0;
+      let nul = 0;
+      for (const r of ratingsForPouch) {
+        if (r === 'cool') cool++;
+        else if (r === 'meh') meh++;
+        else nul++;
+      }
       const isWinner = game.winnerAliasIds.includes(pouch.aliasId);
       return {
         aliasId: pouch.aliasId,
@@ -4776,12 +5306,14 @@ export class GameEngine {
         title: pouch.title,
         items: pouch.items,
         isMine: pouch.ownerId === viewerId,
-        ownerId: showIdentity ? pouch.ownerId : null,
-        buyerIds: showIdentity ? buyerIds : null,
-        voteCount: showIdentity ? buyerIds.length : null,
-        isWinner: showIdentity && isWinner,
-        goldEarned: showIdentity ? (game.goldDeltas?.[pouch.ownerId] ?? 0) : null,
-        pointsEarned: showIdentity ? (game.roundDeltas?.[pouch.ownerId] ?? 0) : null,
+        ownerId: isResult ? pouch.ownerId : null,
+        coolCount: isResult ? cool : null,
+        mehCount: isResult ? meh : null,
+        nulCount: isResult ? nul : null,
+        voteCount: isResult ? ratingsForPouch.length : null,
+        isWinner: isResult && isWinner,
+        goldEarned: isResult ? (game.goldDeltas?.[pouch.ownerId] ?? 0) : null,
+        pointsEarned: isResult ? (game.roundDeltas?.[pouch.ownerId] ?? 0) : null,
       };
     });
 
@@ -4799,9 +5331,9 @@ export class GameEngine {
       myDraft: game.drafts[viewerId] || this.createEmptyDraft(),
       pouches,
       spotlightIndex: game.spotlightIndex,
-      votedAliasIds: Object.values(game.votes),
-      myVoteAliasId: game.votes[viewerId] ?? null,
-      revealCursor: game.revealCursor,
+      currentRatingsCount: Object.keys(currentRatings).length,
+      currentEligibleVoters,
+      myCurrentRating: current ? (currentRatings[viewerId] ?? null) : null,
       phaseEndsAt: game.phaseEndsAt,
       phaseDurationMs: game.phaseDurationMs,
       roundDeltas: isResult ? game.roundDeltas : null,
@@ -4824,6 +5356,7 @@ export class GameEngine {
       phase: game.phase,
       round: game.round,
       totalRounds: game.totalRounds,
+      chooserId: game.chooserId,
       prompt: game.prompt,
       allowSelfVote: game.allowSelfVote,
       votedIds: Object.keys(game.votes),
@@ -5153,34 +5686,18 @@ export class GameEngine {
       if (game.phase === 'building') {
         for (const bot of bots) {
           if (game.drafts[bot.id]?.locked) continue;
-          this.scheduleBotOnce(room, `mb:build:${game.round}:${bot.id}`, this.randomDelay(1000, 2300), () => {
+          this.scheduleBotOnce(room, `mb:build:${game.round}:${bot.id}`, this.randomDelay(900, 2200), () => {
             if (room.activeGame !== game || game.phase !== 'building' || game.drafts[bot.id]?.locked) return;
             const shuffledTexts = shuffle(BOT_BOURSE_ITEMS);
-            const shuffledStickers = shuffle([...BOURSE_STICKERS]);
-            const tag = () => BOURSE_TAGS[crypto.randomInt(0, BOURSE_TAGS.length)];
             game.drafts[bot.id] = {
-              title: BOT_BOURSE_TITLES[crypto.randomInt(0, BOT_BOURSE_TITLES.length)],
+              title: '',
               locked: true,
               items: [
                 {
                   id: randomId('it'),
-                  kind: 'sticker',
-                  text: shuffledStickers[0].label,
-                  tag: tag(),
-                  stickerEmoji: shuffledStickers[0].emoji,
-                  stickerBg: shuffledStickers[0].bg,
-                },
-                {
-                  id: randomId('it'),
                   kind: 'text',
                   text: shuffledTexts[0],
-                  tag: tag(),
-                },
-                {
-                  id: randomId('it'),
-                  kind: 'text',
-                  text: shuffledTexts[1],
-                  tag: tag(),
+                  tag: '',
                 },
               ],
             };
@@ -5189,20 +5706,33 @@ export class GameEngine {
           });
         }
       } else if (game.phase === 'voting') {
+        const current = game.pouches[game.spotlightIndex];
+        if (!current) return;
+        if (!game.ratings[current.aliasId]) game.ratings[current.aliasId] = {};
+        const pool: BourseRating[] = ['cool', 'cool', 'meh', 'meh', 'nul'];
         for (const bot of bots) {
-          if (game.votes[bot.id]) continue;
-          this.scheduleBotOnce(room, `mb:vote:${game.round}:${bot.id}`, this.randomDelay(850, 2100), () => {
-            if (room.activeGame !== game || game.phase !== 'voting' || game.votes[bot.id]) return;
-            const choices = game.pouches.filter((p) => p.ownerId !== bot.id);
-            if (choices.length === 0) return;
-            game.votes[bot.id] = choices[crypto.randomInt(0, choices.length)].aliasId;
+          if (bot.id === current.ownerId) continue;
+          if (game.ratings[current.aliasId][bot.id]) continue;
+          const idx = game.spotlightIndex;
+          this.scheduleBotOnce(room, `mb:rate:${game.round}:${idx}:${bot.id}`, this.randomDelay(850, 2200), () => {
+            if (room.activeGame !== game || game.phase !== 'voting' || game.spotlightIndex !== idx) return;
+            if (game.ratings[current.aliasId]?.[bot.id]) return;
+            game.ratings[current.aliasId][bot.id] = pool[crypto.randomInt(0, pool.length)];
             this.broadcast(room);
             this.checkBourseVotingComplete(room);
           });
         }
       }
     } else if (game.gameId === 'qui-de-nous') {
-      if (game.phase === 'voting') {
+      if (game.phase === 'choosing') {
+        const chooserBot = bots.find((b) => b.id === game.chooserId);
+        if (chooserBot) {
+          this.scheduleBotOnce(room, `qui:choose:${game.round}:${chooserBot.id}`, this.randomDelay(1000, 2200), () => {
+            if (room.activeGame !== game || game.phase !== 'choosing') return;
+            this.enterQuiVoting(room, this.pickQuiPrompt(room));
+          });
+        }
+      } else if (game.phase === 'voting') {
         for (const bot of bots) {
           if (game.votes[bot.id]) continue;
           this.scheduleBotOnce(room, `qui:vote:${game.round}:${bot.id}`, this.randomDelay(850, 2100), () => {
@@ -5356,50 +5886,104 @@ export class GameEngine {
           this.checkPrixComplete(room);
         });
       }
-    } else if (game.gameId === 'chrono-frise' && game.phase === 'guessing') {
-      for (const bot of bots) {
-        if (game.guesses[bot.id] !== undefined) continue;
-        this.scheduleBotOnce(room, `chf:${game.round}:${bot.id}`, this.randomDelay(1000, 3600), () => {
-          if (room.activeGame !== game || game.phase !== 'guessing' || game.guesses[bot.id] !== undefined) return;
-          const offset = crypto.randomInt(-14, 15);
-          game.guesses[bot.id] = Math.round(clampNumber(game.targetYear + offset, game.minYear, game.maxYear, 2000));
-          this.broadcast(room);
-          this.checkChronoComplete(room);
-        });
-      }
-    } else if (game.gameId === 'ou-carte' && game.phase === 'guessing') {
-      for (const bot of bots) {
-        if (game.pins[bot.id]) continue;
-        this.scheduleBotOnce(room, `ca:${game.round}:${bot.id}`, this.randomDelay(1100, 3800), () => {
-          if (room.activeGame !== game || game.phase !== 'guessing' || game.pins[bot.id]) return;
-          const dLat = crypto.randomInt(-14, 15);
-          const dLng = crypto.randomInt(-22, 23);
-          game.pins[bot.id] = {
-            lat: clampNumber(game.targetPin.lat + dLat, -75, 75, 0),
-            lng: clampNumber(game.targetPin.lng + dLng, -175, 175, 0),
-          };
-          this.broadcast(room);
-          this.checkCarteComplete(room);
-        });
-      }
-    } else if (game.gameId === 'zoom-mystere' && game.phase === 'guessing') {
-      for (const bot of bots) {
-        if (game.guesses[bot.id]) continue;
-        this.scheduleBotOnce(room, `zm:${game.round}:${bot.id}`, this.randomDelay(1600, 4800), () => {
-          if (room.activeGame !== game || game.phase !== 'guessing' || game.guesses[bot.id]) return;
-          const right = crypto.randomInt(0, 100) < 62;
-          const wrongOptions = game.options.filter((o) => o !== game.answer);
-          const pick = right || wrongOptions.length === 0
-            ? game.answer
-            : wrongOptions[crypto.randomInt(0, wrongOptions.length)];
-          game.guesses[bot.id] = {
-            text: pick,
-            correct: pick === game.answer,
-            at: Date.now(),
-          };
-          this.broadcast(room);
-          this.checkZoomComplete(room);
-        });
+    } else if (game.gameId === 'loup-garou') {
+      const aliveIds = this.getLoupAliveIds(game);
+      if (game.phase === 'night') {
+        for (const bot of bots) {
+          if (!game.alive[bot.id]) continue;
+          const r = game.roles[bot.id];
+          if (this.isWolfRole(r)) {
+            if (!game.wolfVotes[bot.id]) {
+              this.scheduleBotOnce(room, `lg:wolf:${game.day}:${bot.id}`, this.randomDelay(900, 2400), () => {
+                if (room.activeGame !== game || game.phase !== 'night' || !game.alive[bot.id]) return;
+                const targets = aliveIds.filter((id) => !this.isWolfRole(game.roles[id]));
+                if (targets.length > 0) game.wolfVotes[bot.id] = targets[crypto.randomInt(0, targets.length)];
+                if (r === 'loup_blanc' && game.day % 2 === 0) {
+                  const otherWolves = aliveIds.filter((id) => id !== bot.id && this.isWolfRole(game.roles[id]));
+                  game.loupBlancTargetId = otherWolves.length > 0 && Math.random() < 0.45 ? otherWolves[0] : null;
+                  game.loupBlancActed = true;
+                }
+                this.broadcast(room);
+                this.checkLoupPhaseComplete(room);
+              });
+            }
+          } else if (r === 'voyante' && !game.voyanteActed) {
+            this.scheduleBotOnce(room, `lg:voy:${game.day}:${bot.id}`, this.randomDelay(900, 2200), () => {
+              if (room.activeGame !== game || game.phase !== 'night' || game.voyanteActed) return;
+              const targets = aliveIds.filter((id) => id !== bot.id);
+              if (targets.length > 0) {
+                const t = targets[crypto.randomInt(0, targets.length)];
+                game.inspections.push({ targetId: t, role: game.roles[t], day: game.day });
+              }
+              game.voyanteActed = true;
+              this.broadcast(room);
+              this.checkLoupPhaseComplete(room);
+            });
+          } else if (r === 'garde' && !game.gardeActed) {
+            this.scheduleBotOnce(room, `lg:grd:${game.day}:${bot.id}`, this.randomDelay(900, 2200), () => {
+              if (room.activeGame !== game || game.phase !== 'night' || game.gardeActed) return;
+              const targets = aliveIds.filter((id) => id !== game.lastProtectedId);
+              if (targets.length > 0) game.gardeTargetId = targets[crypto.randomInt(0, targets.length)];
+              game.gardeActed = true;
+              this.broadcast(room);
+              this.checkLoupPhaseComplete(room);
+            });
+          } else if (r === 'cupidon' && game.day === 1 && !game.cupidonActed) {
+            this.scheduleBotOnce(room, `lg:cup:${game.day}:${bot.id}`, this.randomDelay(900, 2000), () => {
+              if (room.activeGame !== game || game.phase !== 'night' || game.cupidonActed) return;
+              const sh = shuffle([...aliveIds]);
+              if (sh.length >= 2) game.lovers = [sh[0], sh[1]];
+              game.cupidonActed = true;
+              this.broadcast(room);
+              this.checkLoupPhaseComplete(room);
+            });
+          } else if (r === 'corbeau' && !game.corbeauActed) {
+            this.scheduleBotOnce(room, `lg:crb:${game.day}:${bot.id}`, this.randomDelay(900, 2200), () => {
+              if (room.activeGame !== game || game.phase !== 'night' || game.corbeauActed) return;
+              const targets = aliveIds.filter((id) => id !== bot.id);
+              if (targets.length > 0) game.corbeauTargetId = targets[crypto.randomInt(0, targets.length)];
+              game.corbeauActed = true;
+              this.broadcast(room);
+              this.checkLoupPhaseComplete(room);
+            });
+          }
+        }
+      } else if (game.phase === 'night_witch') {
+        const witchBot = bots.find((b) => game.alive[b.id] && game.roles[b.id] === 'sorciere');
+        if (witchBot && !game.witchDecision) {
+          this.scheduleBotOnce(room, `lg:wtc:${game.day}:${witchBot.id}`, this.randomDelay(1000, 2200), () => {
+            if (room.activeGame !== game || game.phase !== 'night_witch' || game.witchDecision) return;
+            const save = Boolean(game.witchLifeAvailable && game.pendingWolfVictimId && Math.random() < 0.6);
+            let poisonId: string | null = null;
+            if (!save && game.witchDeathAvailable && game.day >= 2 && Math.random() < 0.45) {
+              const others = aliveIds.filter((id) => id !== witchBot.id);
+              if (others.length > 0) poisonId = others[crypto.randomInt(0, others.length)];
+            }
+            game.witchDecision = { save, poisonId };
+            this.resolveLoupNightAndDawn(room);
+          });
+        }
+      } else if (game.phase === 'hunter_shot') {
+        const hunterId = game.pendingHunters[0];
+        const hunterBot = bots.find((b) => b.id === hunterId);
+        if (hunterBot) {
+          this.scheduleBotOnce(room, `lg:hnt:${game.day}:${hunterBot.id}`, this.randomDelay(1200, 2400), () => {
+            if (room.activeGame !== game || game.phase !== 'hunter_shot' || game.pendingHunters[0] !== hunterId) return;
+            const targets = aliveIds.filter((id) => id !== hunterId);
+            this.executeHunterShot(room, hunterId, targets.length > 0 ? targets[crypto.randomInt(0, targets.length)] : null);
+          });
+        }
+      } else if (game.phase === 'day_vote') {
+        for (const bot of bots) {
+          if (!game.alive[bot.id] || game.idiotRevealed[bot.id] || game.dayVotes[bot.id]) continue;
+          this.scheduleBotOnce(room, `lg:vote:${game.day}:${bot.id}`, this.randomDelay(1200, 3200), () => {
+            if (room.activeGame !== game || game.phase !== 'day_vote' || !game.alive[bot.id] || game.dayVotes[bot.id]) return;
+            const targets = aliveIds.filter((id) => id !== bot.id);
+            game.dayVotes[bot.id] = targets.length > 0 ? targets[crypto.randomInt(0, targets.length)] : 'skip';
+            this.broadcast(room);
+            this.checkLoupPhaseComplete(room);
+          });
+        }
       }
     } else if (ARCADE_GAME_IDS.has(game.gameId) && game.phase === 'playing') {
       const ag = game as InternalArcadeState;
@@ -5412,27 +5996,10 @@ export class GameEngine {
             botVal = ag.options[crypto.randomInt(0, ag.options.length)];
           } else if (ag.gameId === 'duel-reflexes') {
             botVal = Number(ag.secret.goAt || Date.now()) + crypto.randomInt(220, 680);
-          } else if (ag.gameId === 'estimation-express') {
-            botVal = Math.max(1, Number(ag.secret.count || 20) + crypto.randomInt(-8, 9));
-          } else if (ag.gameId === 'encheres-blanches') {
-            botVal = crypto.randomInt(0, 6);
           } else if (ag.gameId === 'juste-poids') {
             botVal = Math.max(50, Math.round(Number(ag.secret.grams || 500) * (0.7 + Math.random() * 0.6)));
-          } else if (ag.gameId === 'sprint-calcul') {
-            botVal = crypto.randomInt(2, 9);
           } else if (ag.gameId === 'memoire-flash') {
             botVal = crypto.randomInt(0, 12);
-          } else if (ag.gameId === 'intrus-visuel') {
-            botVal = crypto.randomInt(0, 16);
-          } else if (ag.gameId === 'chasse-au-son') {
-            botVal = crypto.randomInt(0, 9);
-          } else if (ag.gameId === 'cascade-mots') {
-            const letter = String(ag.secret.letter || 'a').toLowerCase();
-            botVal = `${letter}lphabet`;
-          } else if (ag.gameId === 'longueur-onde') {
-            botVal = ['Fraise', 'Soleil', 'Pizza', 'Chat'][crypto.randomInt(0, 4)];
-          } else if (ag.gameId === 'mot-interdit') {
-            botVal = 'found';
           }
           ag.answers.set(bot.id, botVal);
           ag.answerOrder.push(bot.id);
@@ -5723,13 +6290,13 @@ export class GameEngine {
     if (!session) return { ok: false, error: 'Non connecté.' };
     const { room } = session;
     if (!Array.isArray(items)) return { ok: false, error: 'Format JSON invalide.' };
-    const allowed = ['thermo-quiz', 'juste-prix', 'chrono-frise', 'ou-carte', 'zoom-mystere'];
+    const allowed = ['thermo-quiz', 'juste-prix'];
     const valid = items
       .slice(0, 50)
       .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object' && allowed.includes(String((x as Record<string, unknown>).gameId))))
       .map((x) => ({
         id: randomId('cq'),
-        gameId: x.gameId as 'thermo-quiz' | 'juste-prix' | 'chrono-frise' | 'ou-carte' | 'zoom-mystere',
+        gameId: x.gameId as 'thermo-quiz' | 'juste-prix',
         prompt: sanitizeText(x.prompt, 120),
         answer: typeof x.answer === 'number' ? x.answer : sanitizeText(x.answer, 80),
         hint: x.hint ? sanitizeText(x.hint, 80) : undefined,

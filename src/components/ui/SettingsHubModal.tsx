@@ -27,11 +27,10 @@ import {
   ACHIEVEMENTS_LIST,
   COSMETIC_SHOP_ITEMS,
   EXTRA_CONTENT_PACKS,
-  PLAYLISTS,
   SEASONAL_FX_OPTIONS,
   THEME_PRESETS,
 } from '../../shared/arcadeConstants';
-import { CONTENT_PACKS } from '../../shared/constants';
+import { CONTENT_PACKS, GAME_CATALOG } from '../../shared/constants';
 import {
   getPlayerLevel,
   loadPrefs,
@@ -83,6 +82,14 @@ export function SettingsHubModal({
       .then(() => setPingMs(Math.max(1, Math.round(performance.now() - start))))
       .catch(() => setPingMs(-1));
   }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
 
   const updatePref = (patch: Partial<LocalProfileStats>) => {
     const next = savePrefs(patch);
@@ -137,7 +144,7 @@ export function SettingsHubModal({
 
   const handleAddQuiz = () => {
     if (!quizPrompt.trim() || !quizAnswer.trim()) return;
-    const numeric = ['thermo-quiz', 'juste-prix', 'chrono-frise'].includes(quizGame);
+    const numeric = ['thermo-quiz', 'juste-prix'].includes(quizGame);
     const item: CustomQuizItem = {
       id: `cq_${Date.now().toString(36)}`,
       gameId: quizGame,
@@ -197,9 +204,17 @@ export function SettingsHubModal({
   const levelInfo = getPlayerLevel(prefs.xp);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 sm:p-4 backdrop-blur-sm">
-      <div className="flex w-full max-w-2xl max-h-[88vh] flex-col rounded-3xl border border-white/15 bg-[#121629] text-white shadow-2xl overflow-hidden">
-        <div className="flex items-center justify-between border-b border-white/10 px-4 py-3 sm:px-5">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 sm:p-4 backdrop-blur-sm"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Centre Réglages et Profil"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="flex w-full max-w-2xl max-h-[88dvh] flex-col rounded-3xl border border-white/15 bg-[#121629] text-white shadow-2xl overflow-hidden">
+        <div className="flex items-center justify-between border-b border-white/10 px-4 py-3 sm:px-5 shrink-0">
           <div className="flex items-center gap-2">
             <Sliders className="h-5 w-5 text-sky-400" />
             <h2 className="font-display text-lg font-bold">Centre Réglages &amp; Profil</h2>
@@ -214,7 +229,7 @@ export function SettingsHubModal({
           </button>
         </div>
 
-        <div className="flex border-b border-white/10 px-3 pt-2 gap-1 bg-black/20">
+        <div className="flex border-b border-white/10 px-3 pt-2 gap-1 bg-black/20 overflow-x-auto no-scrollbar shrink-0" role="tablist">
           {(
             [
               { id: 'confort', label: 'Confort & Thème', icon: Palette },
@@ -225,8 +240,10 @@ export function SettingsHubModal({
             <button
               key={id}
               type="button"
+              role="tab"
+              aria-selected={tab === id}
               onClick={() => setTab(id)}
-              className={`flex items-center gap-1.5 rounded-t-xl px-3 py-2 text-xs font-bold transition border-b-2 ${
+              className={`flex items-center gap-1.5 rounded-t-xl px-3 py-2 text-xs font-bold transition border-b-2 whitespace-nowrap shrink-0 ${
                 tab === id
                   ? 'border-sky-400 bg-white/8 text-white'
                   : 'border-transparent text-white/55 hover:text-white/85'
@@ -238,7 +255,7 @@ export function SettingsHubModal({
           ))}
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-5">
+        <div className="flex-1 overflow-y-auto p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:p-5 space-y-5">
           {tab === 'confort' && (
             <>
               <section>
@@ -439,7 +456,7 @@ export function SettingsHubModal({
                 <h3 className="text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
                   Trophées ({prefs.unlockedAchievements.length}/{ACHIEVEMENTS_LIST.length})
                 </h3>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-52 overflow-y-auto pr-1">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-60 overflow-y-auto pr-1">
                   {ACHIEVEMENTS_LIST.map((a) => {
                     const ok = prefs.unlockedAchievements.includes(a.id);
                     return (
@@ -465,35 +482,6 @@ export function SettingsHubModal({
 
           {tab === 'editeur' && (
             <>
-              <section>
-                <h3 className="text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
-                  Playlists de soirée
-                </h3>
-                <div className="grid sm:grid-cols-3 gap-2">
-                  {PLAYLISTS.map((pl) => (
-                    <button
-                      key={pl.id}
-                      type="button"
-                      disabled={!isHost || !onApplyPlaylist}
-                      onClick={() => {
-                        onApplyPlaylist?.(pl.id);
-                        unlockAchievement('party_host');
-                      }}
-                      className={`rounded-2xl border p-3 text-left transition disabled:opacity-50 ${
-                        room?.settings.activePlaylist === pl.id
-                          ? 'border-sky-400 bg-sky-500/20'
-                          : 'border-white/10 bg-white/5 hover:bg-white/10'
-                      }`}
-                    >
-                      <p className="text-sm font-bold">
-                        {pl.emoji} {pl.label}
-                      </p>
-                      <p className="mt-1 text-[11px] text-white/65 leading-snug">{pl.description}</p>
-                    </button>
-                  ))}
-                </div>
-              </section>
-
               {room && isHost && onUpdateSettings && (
                 <>
                   <section>
@@ -599,12 +587,12 @@ export function SettingsHubModal({
                     <button
                       type="button"
                       onClick={handleExportJson}
-                      className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/8 px-2 py-1 text-[11px] font-bold hover:bg-white/15"
+                      className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-white/15 bg-white/8 px-2.5 py-1 text-[11px] font-bold hover:bg-white/15"
                     >
                       <Download className="h-3 w-3" />
                       Export JSON
                     </button>
-                    <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-white/15 bg-white/8 px-2 py-1 text-[11px] font-bold hover:bg-white/15">
+                    <label className="inline-flex min-h-[34px] cursor-pointer items-center gap-1 rounded-lg border border-white/15 bg-white/8 px-2.5 py-1 text-[11px] font-bold hover:bg-white/15">
                       <Upload className="h-3 w-3" />
                       Import
                       <input
@@ -616,83 +604,93 @@ export function SettingsHubModal({
                     </label>
                   </div>
                 </div>
-                <div className="grid sm:grid-cols-2 gap-2">
-                  <select
-                    value={quizGame}
-                    onChange={(e) => setQuizGame(e.target.value as CustomQuizItem['gameId'])}
-                    className="rounded-xl border border-white/15 bg-black/30 px-2.5 py-2 text-xs text-white"
-                  >
-                    <option value="thermo-quiz">Thermo-Quiz (°C)</option>
-                    <option value="juste-prix">Juste Prix (€)</option>
-                    <option value="chrono-frise">Chrono-Frise (année)</option>
-                    <option value="ou-carte">C’est où sur la carte</option>
-                    <option value="zoom-mystere">Zoom Mystère</option>
-                  </select>
-                  <input
-                    type="text"
-                    value={quizAnswer}
-                    onChange={(e) => setQuizAnswer(e.target.value)}
-                    placeholder="Réponse exacte (ex. 180 ou Paris)"
-                    className="rounded-xl border border-white/15 bg-black/30 px-2.5 py-2 text-xs text-white placeholder:text-white/35"
-                  />
-                  <input
-                    type="text"
-                    value={quizPrompt}
-                    onChange={(e) => setQuizPrompt(e.target.value)}
-                    placeholder="Intitulé de la question"
-                    className="sm:col-span-2 rounded-xl border border-white/15 bg-black/30 px-2.5 py-2 text-xs text-white placeholder:text-white/35"
-                  />
-                  <input
-                    type="text"
-                    value={quizHint}
-                    onChange={(e) => setQuizHint(e.target.value)}
-                    placeholder="Indice optionnel"
-                    className="rounded-xl border border-white/15 bg-black/30 px-2.5 py-2 text-xs text-white placeholder:text-white/35"
-                  />
-                  <label className="flex cursor-pointer items-center justify-center rounded-xl border border-dashed border-white/25 bg-black/20 px-2.5 py-2 text-[11px] font-semibold text-white/75 hover:border-sky-400">
-                    {quizPhoto ? '📷 Photo prête' : '📷 Photo perso (optionnel)'}
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (isHost && onImportQuizzes && quizPrompt.trim() && quizAnswer.trim()) {
+                      handleAddQuiz();
+                    }
+                  }}
+                  className="space-y-2.5"
+                >
+                  <div className="grid sm:grid-cols-2 gap-2">
+                    <select
+                      value={quizGame}
+                      onChange={(e) => setQuizGame(e.target.value as CustomQuizItem['gameId'])}
+                      aria-label="Jeu cible"
+                      className="rounded-xl border border-white/15 bg-black/30 px-2.5 py-2 text-xs text-white"
+                    >
+                      <option value="thermo-quiz">Thermo-Quiz (°C)</option>
+                      <option value="juste-prix">Juste Prix (€)</option>
+                    </select>
                     <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) => handlePhotoUpload(e.target.files?.[0] ?? null)}
+                      type="text"
+                      value={quizAnswer}
+                      onChange={(e) => setQuizAnswer(e.target.value)}
+                      placeholder="Réponse exacte (ex. 180 ou Paris)"
+                      className="rounded-xl border border-white/15 bg-black/30 px-2.5 py-2 text-xs text-white placeholder:text-white/35"
                     />
-                  </label>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    disabled={!isHost || !onImportQuizzes || !quizPrompt.trim() || !quizAnswer.trim()}
-                    onClick={handleAddQuiz}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-sky-500 px-3 py-2 text-xs font-black text-slate-950 disabled:opacity-40 hover:bg-sky-400"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    Ajouter au salon
-                  </button>
-                  {editorMsg && <span className="text-xs font-bold text-emerald-300">{editorMsg}</span>}
-                </div>
+                    <input
+                      type="text"
+                      value={quizPrompt}
+                      onChange={(e) => setQuizPrompt(e.target.value)}
+                      placeholder="Intitulé de la question"
+                      className="sm:col-span-2 rounded-xl border border-white/15 bg-black/30 px-2.5 py-2 text-xs text-white placeholder:text-white/35"
+                    />
+                    <input
+                      type="text"
+                      value={quizHint}
+                      onChange={(e) => setQuizHint(e.target.value)}
+                      placeholder="Indice optionnel"
+                      className="rounded-xl border border-white/15 bg-black/30 px-2.5 py-2 text-xs text-white placeholder:text-white/35"
+                    />
+                    <label className="flex min-h-[34px] cursor-pointer items-center justify-center rounded-xl border border-dashed border-white/25 bg-black/20 px-2.5 py-2 text-[11px] font-semibold text-white/75 hover:border-sky-400">
+                      {quizPhoto ? '📷 Photo prête' : '📷 Photo perso (optionnel)'}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => handlePhotoUpload(e.target.files?.[0] ?? null)}
+                      />
+                    </label>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="submit"
+                      disabled={!isHost || !onImportQuizzes || !quizPrompt.trim() || !quizAnswer.trim()}
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-sky-500 px-3 py-2 text-xs font-black text-slate-950 disabled:opacity-40 hover:bg-sky-400"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Ajouter au salon
+                    </button>
+                    {editorMsg && <span className="text-xs font-bold text-emerald-300">{editorMsg}</span>}
+                  </div>
+                </form>
                 {(room?.settings.customQuizzes?.length ?? 0) > 0 && isHost && onImportQuizzes && (
-                  <div className="max-h-28 overflow-y-auto space-y-1 pt-1">
-                    {room!.settings.customQuizzes.map((q) => (
-                      <div
-                        key={q.id}
-                        className="flex items-center justify-between gap-2 rounded-lg bg-black/25 px-2.5 py-1.5 text-[11px]"
-                      >
-                        <span className="truncate">
-                          <strong>{q.gameId}</strong> · {q.prompt} ({q.answer})
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onImportQuizzes(room!.settings.customQuizzes.filter((x) => x.id !== q.id))
-                          }
-                          className="text-rose-300 hover:text-rose-200"
-                          aria-label="Supprimer"
+                  <div className="max-h-32 overflow-y-auto space-y-1 pt-1">
+                    {room!.settings.customQuizzes.map((q) => {
+                      const gameTitle = GAME_CATALOG.find((g) => g.id === q.gameId)?.title ?? q.gameId;
+                      return (
+                        <div
+                          key={q.id}
+                          className="flex items-center justify-between gap-2 rounded-lg bg-black/25 px-2.5 py-1.5 text-[11px]"
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    ))}
+                          <span className="truncate">
+                            <strong>{gameTitle}</strong> · {q.prompt} ({q.answer})
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onImportQuizzes(room!.settings.customQuizzes.filter((x) => x.id !== q.id))
+                            }
+                            className="shrink-0 p-1 text-rose-300 hover:text-rose-200"
+                            aria-label="Supprimer"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </section>

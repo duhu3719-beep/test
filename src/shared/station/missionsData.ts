@@ -1,4 +1,4 @@
-import type { MissionDef, MissionId } from './types';
+import type { MissionDef, MissionId } from './types.ts';
 
 // Complete catalog of exactly 30 real interactive missions mapped onto exact objects in Plan_du_vaisseau_spatial_colore__6676c40e.png (2508 x 1412)
 export const MISSIONS_CATALOG: ReadonlyArray<MissionDef> = [

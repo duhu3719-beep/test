@@ -27,11 +27,11 @@ export function StatusBanner({ message, tone = 'waiting', rightText }: StatusBan
     <div
       role="status"
       aria-live="polite"
-      className={`flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl border text-sm font-medium ${styles[tone]}`}
+      className={`flex items-center justify-between gap-2.5 px-3 sm:px-4 py-2 rounded-xl border text-xs sm:text-sm font-medium ${styles[tone]}`}
     >
-      <div className="flex items-center gap-2.5 min-w-0">
+      <div className="flex items-center gap-2 min-w-0">
         <Icon className="w-4 h-4 shrink-0" />
-        <span className="truncate">{message}</span>
+        <span className="leading-snug">{message}</span>
       </div>
       {rightText && (
         <span className="text-xs font-mono tabular-nums text-slate-300 shrink-0 whitespace-nowrap">

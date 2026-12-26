@@ -72,7 +72,7 @@ export function OfflineIndicator() {
   const isOnline = useOnlineStatus();
   if (isOnline) return null;
   return (
-    <div className="fixed bottom-4 left-4 z-50 flex items-center gap-2 rounded-xl bg-amber-500 text-[#0E101E] font-bold px-3 py-1.5 text-xs shadow-xl">
+    <div className="fixed top-[calc(3.25rem+env(safe-area-inset-top))] sm:top-[calc(3.75rem+env(safe-area-inset-top))] left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 rounded-full bg-amber-500 text-[#0E101E] font-bold px-3 py-1 text-[11px] shadow-xl whitespace-nowrap">
       <span className="h-2 w-2 rounded-full bg-[#0E101E] animate-pulse" />
       Hors-ligne — Mode cache actif
     </div>

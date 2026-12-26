@@ -18,12 +18,13 @@ export function SkipResultButton({ room, onVoteSkip, compact = false }: SkipResu
   return (
     <button
       type="button"
+      aria-pressed={iVoted}
       onClick={() => {
         soundFx.pop();
         onVoteSkip();
       }}
-      className={`inline-flex items-center justify-center gap-1.5 rounded-xl border font-semibold transition ${
-        compact ? 'px-3 py-2 text-xs' : 'px-4 py-2.5 text-sm'
+      className={`inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border font-semibold transition ${
+        compact ? 'px-3 py-1.5 text-xs' : 'px-4 py-2 text-sm'
       } ${
         iVoted
           ? 'border-[#34D399]/60 bg-[#34D399]/18 text-[#6EE7B7]'

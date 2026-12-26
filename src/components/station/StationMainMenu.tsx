@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { ArrowLeft, BookOpen, Bot, Palette, Plus, Settings, Users, X } from 'lucide-react';
 import type { SoloRolePreference } from '../../game/station/soloEngine';
 import type { StationColorId, StationSkinId } from '../../shared/station/types';
@@ -56,6 +56,15 @@ export function StationMainMenu({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (modal === 'none') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setModal('none');
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [modal]);
+
   const handleCreate = async () => {
     setError(null);
     if (name.trim().length < 2) {
@@ -87,7 +96,7 @@ export function StationMainMenu({
   };
 
   return (
-    <div className="relative min-h-dvh lg:h-dvh lg:overflow-hidden w-full overflow-x-hidden flex flex-col bg-[#0B1024] text-[#F1F3FA]">
+    <div className="relative min-h-dvh lg:h-dvh lg:overflow-hidden w-full overflow-x-clip flex flex-col bg-[#0B1024] text-[#F1F3FA]">
       {/* Generated low-poly space backdrop */}
       <img
         src="/src/assets/images/station_zero_space_bg_1798130518894.jpg"
@@ -242,9 +251,26 @@ export function StationMainMenu({
 
       {/* Modals */}
       {modal !== 'none' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#060914]/80 backdrop-blur-sm overflow-y-auto">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={
+            modal === 'join'
+              ? 'Rejoindre une partie'
+              : modal === 'solo'
+                ? 'Mode Solo hors-ligne'
+                : modal === 'custom'
+                  ? 'Personnaliser ton personnage'
+                  : modal === 'settings'
+                    ? 'Paramètres'
+                    : 'Comment jouer'
+          }
+          onClick={() => setModal('none')}
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#060914]/80 backdrop-blur-sm overflow-y-auto"
+        >
           <div
-            className={`w-full rounded-3xl bg-[#171B30] border-2 border-[#2C3354] p-6 space-y-5 shadow-2xl my-auto ${
+            onClick={(e) => e.stopPropagation()}
+            className={`w-full max-h-[90dvh] overflow-y-auto rounded-3xl bg-[#171B30] border-2 border-[#2C3354] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:p-6 space-y-5 shadow-2xl my-auto ${
               modal === 'custom' ? 'max-w-4xl' : 'max-w-md'
             }`}
           >
@@ -274,6 +300,8 @@ export function StationMainMenu({
               <form onSubmit={handleJoin} className="space-y-4">
                 <input
                   type="text"
+                  autoComplete="off"
+                  spellCheck={false}
                   value={code}
                   onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4))}
                   placeholder="ABCD"
@@ -347,6 +375,7 @@ export function StationMainMenu({
                       <button
                         key={opt.id}
                         type="button"
+                        aria-pressed={soloRole === opt.id}
                         onClick={() => setSoloRole(opt.id)}
                         className={`min-h-[38px] rounded-xl text-xs font-bold transition ${
                           soloRole === opt.id
@@ -412,6 +441,7 @@ export function StationMainMenu({
                   </div>
                   <button
                     type="button"
+                    aria-pressed={!soundMuted}
                     onClick={onToggleSound}
                     className={`px-4 py-2 rounded-xl font-bold text-xs ${
                       soundMuted ? 'bg-[#202540] text-slate-300' : 'bg-[#34D399] text-[#0B1024]'

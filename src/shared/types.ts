@@ -8,51 +8,21 @@ export type GameId =
   | 'choc-des-mots'
   | 'thermo-quiz'
   | 'juste-prix'
-  | 'chrono-frise'
-  | 'ou-carte'
-  | 'zoom-mystere'
+  | 'loup-garou'
   | 'duel-reflexes'
-  | 'mot-interdit'
-  | 'dessin-aveugle'
-  | 'blind-test'
-  | 'vrai-intox'
   | 'memoire-flash'
-  | 'top5-cache'
-  | 'estimation-express'
-  | 'intrus-visuel'
-  | 'encheres-blanches'
-  | 'cascade-mots'
-  | 'emoji-film'
   | 'tu-preferes'
-  | 'bataille-ratios'
   | 'pictionary-relais'
   | 'code-secret'
-  | 'longueur-onde'
-  | 'chasse-au-son'
-  | 'juste-poids'
-  | 'sprint-calcul';
+  | 'juste-poids';
 
 export type ArcadeGameId =
   | 'duel-reflexes'
-  | 'mot-interdit'
-  | 'dessin-aveugle'
-  | 'blind-test'
-  | 'vrai-intox'
   | 'memoire-flash'
-  | 'top5-cache'
-  | 'estimation-express'
-  | 'intrus-visuel'
-  | 'encheres-blanches'
-  | 'cascade-mots'
-  | 'emoji-film'
   | 'tu-preferes'
-  | 'bataille-ratios'
   | 'pictionary-relais'
   | 'code-secret'
-  | 'longueur-onde'
-  | 'chasse-au-son'
-  | 'juste-poids'
-  | 'sprint-calcul';
+  | 'juste-poids';
 
 export type RoomStatus = 'lobby' | 'playing' | 'game_over';
 
@@ -72,13 +42,11 @@ export type ThemePreset = 'arcade' | 'neon' | 'chalk' | 'aurora' | 'sunset';
 export type SeasonalFx = 'none' | 'snow' | 'summer' | 'spooky';
 export type SoundPack = 'classic' | 'cartoon';
 export type PlaylistId = 'apero15' | 'chill45' | 'tournoi60';
-export type ChronoMode = 'slider' | 'before_after' | 'sort3';
 export type CarteRegion = 'world' | 'europe' | 'france' | 'japan';
-export type ZoomTwist = 'zoom' | 'rotate_blur';
 
 export interface CustomQuizItem {
   id: string;
-  gameId: 'thermo-quiz' | 'juste-prix' | 'chrono-frise' | 'ou-carte' | 'zoom-mystere';
+  gameId: 'thermo-quiz' | 'juste-prix';
   prompt: string;
   answer: string | number;
   hint?: string;
@@ -229,6 +197,11 @@ export interface RoomSettings {
   quiVoteSeconds: number;
   quiAllowSelfVote: boolean;
   quiCustomPrompts: string[];
+  // Loup-Garou
+  loupNightSeconds: number;
+  loupDaySeconds: number;
+  loupRevealRoleOnDeath: boolean;
+  loupEnabledRoles: LoupOptionalRole[];
   // La Question (Vérité ou Gage)
   questionRounds: number;
   questionWriteSeconds: number; // 0 = sans chrono
@@ -252,9 +225,7 @@ export interface RoomSettings {
   // 5 nouveaux jeux
   thermoRounds: number;
   prixRounds: number;
-  chronoRounds: number;
   carteRounds: number;
-  zoomRounds: number;
   // Packs multiples, personnalisation & règles globales (#21–#125)
   contentPacks: ContentPack[];
   partyTitle: string;
@@ -280,11 +251,8 @@ export interface RoomSettings {
   thermoDual: boolean;
   prixInflation: boolean;
   prixBasket: boolean;
-  chronoMode: ChronoMode;
   carteRegion: CarteRegion;
   carteProgressiveHints: boolean;
-  zoomTwist: ZoomTwist;
-  zoomPenalty: boolean;
   fauxTwoTraitors: boolean;
   spectreCoop: boolean;
   arabeDrawMode: boolean;
@@ -372,7 +340,9 @@ export interface SpectrePublicState {
 }
 
 // ---------- GAME 3: MÉGA BOURSE ----------
-export type BoursePhase = 'building' | 'showcase' | 'voting' | 'reveal' | 'round_result';
+export type BoursePhase = 'building' | 'voting' | 'round_result';
+
+export type BourseRating = 'cool' | 'meh' | 'nul';
 
 export type BourseItemKind = 'text' | 'image' | 'sticker';
 
@@ -399,7 +369,9 @@ export interface AnonymousPouch {
   items: BourseItem[];
   isMine: boolean;
   ownerId: string | null;
-  buyerIds: string[] | null;
+  coolCount: number | null;
+  mehCount: number | null;
+  nulCount: number | null;
   voteCount: number | null;
   isWinner: boolean;
   goldEarned: number | null;
@@ -416,9 +388,9 @@ export interface MegaBoursePublicState {
   myDraft: BoursePouchDraft;
   pouches: AnonymousPouch[];
   spotlightIndex: number;
-  votedAliasIds: string[];
-  myVoteAliasId: string | null;
-  revealCursor: number;
+  currentRatingsCount: number;
+  currentEligibleVoters: number;
+  myCurrentRating: BourseRating | null;
   phaseEndsAt: number | null;
   phaseDurationMs: number;
   roundDeltas: Record<string, number> | null;
@@ -426,13 +398,14 @@ export interface MegaBoursePublicState {
 }
 
 // ---------- GAME 4: QUI DE NOUS ? ----------
-export type QuiPhase = 'voting' | 'round_result';
+export type QuiPhase = 'choosing' | 'voting' | 'round_result';
 
 export interface QuiDeNousPublicState {
   gameId: 'qui-de-nous';
   phase: QuiPhase;
   round: number;
   totalRounds: number;
+  chooserId: string;
   prompt: string;
   allowSelfVote: boolean;
   votedIds: string[];
@@ -604,82 +577,89 @@ export interface JustePrixPublicState {
   phaseDurationMs: number;
 }
 
-// ---------- GAME 10: CHRONO-FRISE ----------
-export type ChronoPhase = 'guessing' | 'round_result';
+// ---------- GAME 10: LOUP-GAROU ----------
+export type LoupRole =
+  | 'loup'
+  | 'loup_blanc'
+  | 'voyante'
+  | 'sorciere'
+  | 'garde'
+  | 'chasseur'
+  | 'cupidon'
+  | 'corbeau'
+  | 'ancien'
+  | 'idiot'
+  | 'villageois';
 
-export interface ChronoFrisePublicState {
-  gameId: 'chrono-frise';
-  phase: ChronoPhase;
-  round: number;
-  totalRounds: number;
-  eventTitle: string;
-  sceneKey: string;
-  category: string;
-  minYear: number;
-  maxYear: number;
-  submittedIds: string[];
-  myGuess: number | null;
-  targetYear: number | null;
-  fact: string | null;
-  guesses: Record<string, number> | null;
-  roundDeltas: Record<string, number> | null;
-  perfectIds: string[];
-  isDoubleRound: boolean;
-  phaseEndsAt: number | null;
-  phaseDurationMs: number;
+export type LoupOptionalRole = Exclude<LoupRole, 'loup' | 'villageois'>;
+
+export type LoupCamp = 'village' | 'loups' | 'amoureux' | 'loup_blanc';
+
+export type LoupPhase =
+  | 'role_reveal'
+  | 'night'
+  | 'night_witch'
+  | 'dawn'
+  | 'hunter_shot'
+  | 'day_vote'
+  | 'day_result'
+  | 'round_result';
+
+export interface LoupPlayerStatus {
+  id: string;
+  alive: boolean;
+  revealedRole: LoupRole | null; // only populated on death (if reveal on death) or round_result or idiot revealed
+  isIdiotRevealed: boolean;
+  isCursed: boolean; // corbeau +2 votes for current day
+  deathCause: string | null;
 }
 
-// ---------- GAME 11: C'EST OÙ SUR LA CARTE ? ----------
-export type CartePhase = 'guessing' | 'round_result';
-
-export interface MapPin {
-  lat: number;
-  lng: number;
+export interface LoupEventLog {
+  id: string;
+  day: number;
+  kind: 'death' | 'save' | 'idiot' | 'hunter' | 'lover' | 'cursed' | 'no_death' | 'info';
+  text: string;
 }
 
-export interface OuCartePublicState {
-  gameId: 'ou-carte';
-  phase: CartePhase;
-  round: number;
-  totalRounds: number;
-  clueTitle: string;
-  clueHint: string;
-  sceneKey: string;
-  submittedIds: string[];
-  myPin: MapPin | null;
-  targetPin: MapPin | null;
-  targetLabel: string | null;
-  fact: string | null;
-  pins: Record<string, MapPin> | null;
-  distancesKm: Record<string, number> | null;
+export interface LoupGarouPublicState {
+  gameId: 'loup-garou';
+  phase: LoupPhase;
+  round: number; // 1 (used by shared room shell)
+  totalRounds: number; // 1
+  day: number; // 1, 2, 3...
+  revealRoleOnDeath: boolean;
+  enabledRoles: LoupOptionalRole[];
+  roleCounts: Record<LoupRole, number>;
+  players: LoupPlayerStatus[];
+  events: LoupEventLog[]; // public announcements only
+  lastDawnSummary: string[];
+  // Private to viewer (stripped strictly server-side)
+  myRole: LoupRole | null;
+  myAlive: boolean;
+  myCanVoteDay: boolean; // false if dead or revealed idiot
+  myFellowWolves: string[]; // other wolf ids (only for wolves)
+  myWolfVotes: Record<string, string>; // wolfId -> targetId (only for wolves during night)
+  myLoverId: string | null; // only if Cupid linked viewer
+  myActionDone: boolean;
+  myInspections: Array<{ targetId: string; role: LoupRole; day: number }>; // voyante only
+  myLastProtectedId: string | null; // garde only (cannot repeat)
+  myWitchLifeAvailable: boolean; // sorcière only
+  myWitchDeathAvailable: boolean; // sorcière only
+  myWitchVictimId: string | null; // sorcière only during night_witch
+  myWitchDecision: { save: boolean; poisonId: string | null } | null;
+  // Day voting (public tallies)
+  dayVotes: Record<string, string>; // voterId -> targetId | 'skip'
+  dayVoteCounts: Record<string, number>; // targetId | 'skip' -> count (includes corbeau +2)
+  myDayVote: string | null;
+  cursedPlayerId: string | null;
+  hunterId: string | null; // active shooter during hunter_shot
+  // Public night progress counter (anonymous)
+  nightReadyCount: number;
+  nightTotalActors: number;
+  // End of game
+  winnerCamp: LoupCamp | null;
+  winnerIds: string[];
   roundDeltas: Record<string, number> | null;
-  perfectIds: string[];
-  isDoubleRound: boolean;
-  phaseEndsAt: number | null;
-  phaseDurationMs: number;
-}
-
-// ---------- GAME 12: ZOOM MYSTÈRE ----------
-export type ZoomPhase = 'guessing' | 'round_result';
-
-export interface ZoomMysterePublicState {
-  gameId: 'zoom-mystere';
-  phase: ZoomPhase;
-  round: number;
-  totalRounds: number;
-  sceneKey: string;
-  category: string;
-  options: string[];
-  submittedIds: string[];
-  solvedIds: string[];
-  myGuess: string | null;
-  myCorrect: boolean | null;
-  answer: string | null;
-  fact: string | null;
-  winnerId: string | null;
-  roundDeltas: Record<string, number> | null;
-  perfectIds: string[];
-  isDoubleRound: boolean;
   phaseEndsAt: number | null;
   phaseDurationMs: number;
 }
@@ -716,9 +696,7 @@ export type ActiveGamePublicState =
   | ChocDesMotsPublicState
   | ThermoQuizPublicState
   | JustePrixPublicState
-  | ChronoFrisePublicState
-  | OuCartePublicState
-  | ZoomMysterePublicState
+  | LoupGarouPublicState
   | ArcadeGamePublicState;
 
 export interface CountdownPublicState {

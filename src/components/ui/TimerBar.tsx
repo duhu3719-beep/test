@@ -6,6 +6,7 @@ interface TimerBarProps {
   durationMs: number;
   serverOffsetMs: number;
   label?: string;
+  suppressUrgencyVignette?: boolean;
 }
 
 type UrgencyBand = 'normal' | 'warn' | 'urgent';
@@ -14,10 +15,17 @@ const DIAL_RADIUS = 17;
 const PIE_RADIUS = DIAL_RADIUS / 2;
 const PIE_CIRCUMFERENCE = 2 * Math.PI * PIE_RADIUS;
 
-export function TimerBar({ endsAt, durationMs, serverOffsetMs, label }: TimerBarProps) {
+export function TimerBar({
+  endsAt,
+  durationMs,
+  serverOffsetMs,
+  label,
+  suppressUrgencyVignette = false,
+}: TimerBarProps) {
   const gradId = useId();
   const pieRef = useRef<SVGCircleElement | null>(null);
   const handRef = useRef<SVGLineElement | null>(null);
+  const secTextRef = useRef<HTMLSpanElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const lastSecRef = useRef<number | null>(null);
   const lastBandRef = useRef<UrgencyBand>('normal');
@@ -54,6 +62,9 @@ export function TimerBar({ endsAt, durationMs, serverOffsetMs, label }: TimerBar
 
       if (lastSecRef.current !== sec) {
         lastSecRef.current = sec;
+        if (secTextRef.current) {
+          secTextRef.current.textContent = `${sec}s`;
+        }
         if (wrapRef.current) {
           wrapRef.current.setAttribute(
             'aria-label',
@@ -65,7 +76,7 @@ export function TimerBar({ endsAt, durationMs, serverOffsetMs, label }: TimerBar
           lastBandRef.current = nextBand;
           setBand(nextBand);
         }
-        if (sec <= 5 && sec > 0) {
+        if (sec <= 5 && sec > 0 && !suppressUrgencyVignette) {
           soundFx.urgentTick();
         }
       }
@@ -80,11 +91,12 @@ export function TimerBar({ endsAt, durationMs, serverOffsetMs, label }: TimerBar
       cancelled = true;
       window.cancelAnimationFrame(frameId);
     };
-  }, [endsAt, durationMs, serverOffsetMs, label]);
+  }, [endsAt, durationMs, serverOffsetMs, label, suppressUrgencyVignette]);
 
   if (!endsAt || durationMs <= 0) return null;
 
   const isUrgent = band === 'urgent';
+  const showVignette = isUrgent && !suppressUrgencyVignette;
   const initialLeft = Math.max(0, endsAt - (Date.now() + serverOffsetMs));
   const initialProgress = Math.min(1, Math.max(0, initialLeft / durationMs));
   const initialSec = Math.ceil(initialLeft / 1000);
@@ -95,10 +107,10 @@ export function TimerBar({ endsAt, durationMs, serverOffsetMs, label }: TimerBar
     <div
       ref={wrapRef}
       role="timer"
-      className="w-full flex items-center justify-between gap-3 py-0.5"
+      className="w-full flex items-center justify-between gap-2 py-0.5"
       aria-label={label ? `${label} : ${initialSec} secondes restantes` : `${initialSec} secondes restantes`}
     >
-      {isUrgent && (
+      {showVignette && (
         <div
           aria-hidden="true"
           className="animate-urgency-vignette pointer-events-none fixed inset-0 z-30 shadow-[inset_0_0_90px_rgba(239,68,68,0.45)]"
@@ -106,78 +118,95 @@ export function TimerBar({ endsAt, durationMs, serverOffsetMs, label }: TimerBar
       )}
       <span
         className={`text-xs sm:text-sm font-medium truncate transition-colors ${
-          isUrgent ? 'text-[#FFE2A8]' : 'text-slate-300'
+          isUrgent && !suppressUrgencyVignette ? 'text-[#FFE2A8]' : 'text-slate-300'
         }`}
       >
         {label || 'Temps restant'}
       </span>
 
-      <div
-        className={`relative shrink-0 w-11 h-12 flex items-center justify-center rounded-full transition-transform ${
-          isUrgent ? 'animate-pulse drop-shadow-[0_0_10px_rgba(245,184,65,0.65)]' : 'drop-shadow-[0_2px_6px_rgba(0,0,0,0.4)]'
-        }`}
-      >
-        <svg
-          viewBox="0 -4 48 52"
-          className="w-full h-full overflow-visible"
-          aria-hidden="true"
+      <div className="flex items-center gap-1.5 shrink-0">
+        <span
+          ref={secTextRef}
+          className={`font-mono tabular-nums text-xs sm:text-sm font-extrabold leading-none ${
+            isUrgent && !suppressUrgencyVignette
+              ? 'text-rose-300'
+              : band === 'warn' && !suppressUrgencyVignette
+                ? 'text-[#FFE2A8]'
+                : 'text-slate-200'
+          }`}
         >
-          <defs>
-            <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#FFE599" />
-              <stop offset="45%" stopColor="#F5B841" />
-              <stop offset="100%" stopColor="#B87A14" />
-            </linearGradient>
-          </defs>
+          {initialSec}s
+        </span>
 
-          {/* Top crown stem & cap */}
-          <rect x="21.5" y="-1.5" width="5" height="4" rx="1" fill={`url(#${gradId})`} />
-          <rect x="18.5" y="-3.8" width="11" height="3.2" rx="1.6" fill={`url(#${gradId})`} />
+        <div
+          className={`relative shrink-0 w-9 h-10 sm:w-10 sm:h-11 flex items-center justify-center rounded-full transition-transform ${
+            showVignette
+              ? 'animate-pulse drop-shadow-[0_0_10px_rgba(245,184,65,0.65)]'
+              : 'drop-shadow-[0_2px_6px_rgba(0,0,0,0.4)]'
+          }`}
+        >
+          <svg
+            viewBox="0 -4 48 52"
+            className="w-full h-full overflow-visible"
+            aria-hidden="true"
+          >
+            <defs>
+              <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#FFE599" />
+                <stop offset="45%" stopColor="#F5B841" />
+                <stop offset="100%" stopColor="#B87A14" />
+              </linearGradient>
+            </defs>
 
-          {/* Outer golden ring */}
-          <circle cx="24" cy="24" r="21.5" fill={`url(#${gradId})`} />
-          <circle cx="24" cy="24" r="18.4" fill="#9E6B12" opacity="0.55" />
+            {/* Top crown stem & cap */}
+            <rect x="21.5" y="-1.5" width="5" height="4" rx="1" fill={`url(#${gradId})`} />
+            <rect x="18.5" y="-3.8" width="11" height="3.2" rx="1.6" fill={`url(#${gradId})`} />
 
-          {/* Inner dark dial background revealed as the white circle empties */}
-          <circle cx="24" cy="24" r={DIAL_RADIUS} fill="#14182B" />
+            {/* Outer golden ring */}
+            <circle cx="24" cy="24" r="21.5" fill={`url(#${gradId})`} />
+            <circle cx="24" cy="24" r="18.4" fill="#9E6B12" opacity="0.55" />
 
-          {/* Draining white circular pie (sweeps clockwise from 12 o'clock) */}
-          <circle
-            ref={pieRef}
-            cx="24"
-            cy="24"
-            r={PIE_RADIUS}
-            fill="none"
-            stroke="#FFFFFF"
-            strokeWidth={DIAL_RADIUS}
-            strokeLinecap="butt"
-            strokeDasharray={`${PIE_CIRCUMFERENCE} ${PIE_CIRCUMFERENCE}`}
-            strokeDashoffset={initialOffset}
-            transform="rotate(-90 24 24)"
-          />
+            {/* Inner dark dial background revealed as the white circle empties */}
+            <circle cx="24" cy="24" r={DIAL_RADIUS} fill="#14182B" />
 
-          {/* Subtle cardinal ticks */}
-          <line x1="24" y1="7" x2="24" y2="9.4" stroke="#B87A14" strokeWidth="1.2" strokeLinecap="round" opacity="0.55" />
-          <line x1="41" y1="24" x2="38.6" y2="24" stroke="#B87A14" strokeWidth="1.2" strokeLinecap="round" opacity="0.55" />
-          <line x1="24" y1="41" x2="24" y2="38.6" stroke="#B87A14" strokeWidth="1.2" strokeLinecap="round" opacity="0.55" />
-          <line x1="7" y1="24" x2="9.4" y2="24" stroke="#B87A14" strokeWidth="1.2" strokeLinecap="round" opacity="0.55" />
+            {/* Draining white circular pie (sweeps clockwise from 12 o'clock) */}
+            <circle
+              ref={pieRef}
+              cx="24"
+              cy="24"
+              r={PIE_RADIUS}
+              fill="none"
+              stroke="#FFFFFF"
+              strokeWidth={DIAL_RADIUS}
+              strokeLinecap="butt"
+              strokeDasharray={`${PIE_CIRCUMFERENCE} ${PIE_CIRCUMFERENCE}`}
+              strokeDashoffset={initialOffset}
+              transform="rotate(-90 24 24)"
+            />
 
-          {/* Golden clock hand following the radial edge */}
-          <line
-            ref={handRef}
-            x1="24"
-            y1="24"
-            x2="24"
-            y2="7.5"
-            stroke="#D99A26"
-            strokeWidth="1.6"
-            strokeLinecap="round"
-            transform={`rotate(${initialAngle} 24 24)`}
-          />
+            {/* Subtle cardinal ticks */}
+            <line x1="24" y1="7" x2="24" y2="9.4" stroke="#B87A14" strokeWidth="1.2" strokeLinecap="round" opacity="0.55" />
+            <line x1="41" y1="24" x2="38.6" y2="24" stroke="#B87A14" strokeWidth="1.2" strokeLinecap="round" opacity="0.55" />
+            <line x1="24" y1="41" x2="24" y2="38.6" stroke="#B87A14" strokeWidth="1.2" strokeLinecap="round" opacity="0.55" />
+            <line x1="7" y1="24" x2="9.4" y2="24" stroke="#B87A14" strokeWidth="1.2" strokeLinecap="round" opacity="0.55" />
 
-          {/* Center pin */}
-          <circle cx="24" cy="24" r="2.1" fill={`url(#${gradId})`} stroke="#7A4F09" strokeWidth="0.6" />
-        </svg>
+            {/* Golden clock hand following the radial edge */}
+            <line
+              ref={handRef}
+              x1="24"
+              y1="24"
+              x2="24"
+              y2="7.5"
+              stroke="#D99A26"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+              transform={`rotate(${initialAngle} 24 24)`}
+            />
+
+            {/* Center pin */}
+            <circle cx="24" cy="24" r="2.1" fill={`url(#${gradId})`} stroke="#7A4F09" strokeWidth="0.6" />
+          </svg>
+        </div>
       </div>
     </div>
   );

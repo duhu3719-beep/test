@@ -1,11 +1,23 @@
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowLeft, ArrowRight, ChevronDown, Dices, Plus, Users } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ChevronDown, Dices, Plus, RotateCcw, Users } from 'lucide-react';
 import type { AvatarFrame, PhotoFilter } from '../shared/types';
 import { PLAYER_AVATARS, PLAYER_COLORS } from '../shared/constants';
 import { loadProfile, saveProfile } from '../lib/socket';
+import { loadPrefs } from '../lib/preferences';
 import { AvatarFramePicker, PhotoAvatarPicker } from './ui/PhotoAvatarPicker';
 import { PlayerAvatar } from './ui/PlayerAvatar';
+
+const FUN_PSEUDOS = [
+  'RenardTurbo', 'PoulpeZen', 'NinjaRaclette', 'LamaFurtif', 'PingouinVIP',
+  'CometeDoree', 'BananeCosmique', 'MarmottePro', 'TigreMoka', 'Baguette3000',
+  'KoalaFlash', 'LynxAstucieux', 'CrabeDisco', 'PandaPixel', 'HibouMalin',
+];
+
+function isInAppBrowser(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return /Instagram|Snapchat|FBAN|FBAV|TikTok|Bytedance/i.test(navigator.userAgent);
+}
 
 interface HomeProfile {
   name: string;
@@ -37,6 +49,11 @@ export function HomeScreen({ initialRoomCode, onCreateRoom, onJoinRoom }: HomeSc
   const [busy, setBusy] = useState<'create' | 'join' | null>(null);
 
   const hasInviteCode = initialRoomCode.length === 4;
+  const lastRoomCode = useMemo(() => {
+    const code = loadPrefs().lastRoomCode;
+    return code && code.length === 4 && code !== initialRoomCode ? code : null;
+  }, [initialRoomCode]);
+  const inAppHint = useMemo(() => isInAppBrowser(), []);
 
   const getValidatedProfile = (): HomeProfile | null => {
     const trimmed = name.trim();
@@ -52,7 +69,7 @@ export function HomeScreen({ initialRoomCode, onCreateRoom, onJoinRoom }: HomeSc
   const handleRandomSkin = () => {
     const nextAvatar = PLAYER_AVATARS[Math.floor(Math.random() * PLAYER_AVATARS.length)];
     const nextColor = PLAYER_COLORS[Math.floor(Math.random() * PLAYER_COLORS.length)].hex;
-    const frames: AvatarFrame[] = ['none', 'gold', 'neon', 'fire', 'rainbow', 'ice'];
+    const frames: AvatarFrame[] = ['none', 'gold', 'neon', 'fire', 'rainbow', 'ice', 'emerald', 'cosmos'];
     setAvatar(nextAvatar);
     setColor(nextColor);
     setAvatarFrame(frames[Math.floor(Math.random() * frames.length)]);
@@ -141,7 +158,7 @@ export function HomeScreen({ initialRoomCode, onCreateRoom, onJoinRoom }: HomeSc
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -10, scale: 0.98 }}
               transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-              className="rounded-3xl bg-[#171B30] border border-[#2C3354] p-4 sm:p-6 space-y-4 shadow-2xl shadow-black/30"
+              className="rounded-3xl bg-[#171B30] border border-[#2C3354] p-4 sm:p-5 space-y-3.5 shadow-2xl shadow-black/30"
             >
               {/* Primary Row: Compact Avatar + Pseudo */}
               <div className="flex items-center gap-3">
@@ -179,21 +196,36 @@ export function HomeScreen({ initialRoomCode, onCreateRoom, onJoinRoom }: HomeSc
                   <label htmlFor="player-name" className="block text-xs font-semibold text-slate-300 mb-1">
                     Ton pseudo
                   </label>
-                  <input
-                    id="player-name"
-                    type="text"
-                    value={name}
-                    onChange={(e) => {
-                      setName(e.target.value);
-                      if (error) setError(null);
-                    }}
-                    onFocus={(e) => e.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'center' })}
-                    maxLength={20}
-                    placeholder="Ex : Camille"
-                    autoComplete="nickname"
-                    enterKeyHint="done"
-                    className="w-full min-h-[52px] px-4 rounded-2xl bg-[#0E101E] border border-[#2C3354] text-white placeholder-slate-500 text-lg font-bold focus:outline-none focus:border-[#FF6B57] transition-colors"
-                  />
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      id="player-name"
+                      type="text"
+                      value={name}
+                      onChange={(e) => {
+                        setName(e.target.value);
+                        if (error) setError(null);
+                      }}
+                      onFocus={(e) => e.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+                      maxLength={20}
+                      placeholder="Ex : Camille"
+                      autoComplete="nickname"
+                      enterKeyHint="done"
+                      className="flex-1 min-w-0 min-h-[52px] px-4 rounded-2xl bg-[#0E101E] border border-[#2C3354] text-white placeholder-slate-500 text-lg font-bold focus:outline-none focus:border-[#FF6B57] transition-colors"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const pick = FUN_PSEUDOS[Math.floor(Math.random() * FUN_PSEUDOS.length)];
+                        setName(pick);
+                        if (error) setError(null);
+                      }}
+                      title="Pseudo aléatoire"
+                      aria-label="Générer un pseudo aléatoire"
+                      className="min-h-[52px] min-w-[46px] rounded-2xl bg-[#0E101E] hover:bg-[#202540] border border-[#2C3354] text-[#38BDF8] flex items-center justify-center shrink-0 transition-colors"
+                    >
+                      <Dices className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -226,6 +258,32 @@ export function HomeScreen({ initialRoomCode, onCreateRoom, onJoinRoom }: HomeSc
                 >
                   Ou créer un nouveau salon
                 </button>
+              )}
+
+              {!hasInviteCode && lastRoomCode && (
+                <button
+                  type="button"
+                  disabled={busy !== null}
+                  onClick={async () => {
+                    setError(null);
+                    const profile = getValidatedProfile();
+                    if (!profile) return;
+                    setBusy('join');
+                    const err = await onJoinRoom(lastRoomCode, profile);
+                    setBusy(null);
+                    if (err) setError(err);
+                  }}
+                  className="w-full min-h-[42px] px-4 rounded-xl bg-[#0E101E]/80 hover:bg-[#202540] border border-[#38BDF8]/35 text-xs font-semibold text-[#7DD3FC] inline-flex items-center justify-center gap-2 transition-colors"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  Rejoindre le dernier salon ({lastRoomCode})
+                </button>
+              )}
+
+              {inAppHint && (
+                <p className="text-[11px] text-amber-300/90 text-center leading-snug">
+                  Astuce : ouvre le lien dans Safari ou Chrome pour un plein écran et un son optimaux.
+                </p>
               )}
 
               {/* Secondary: Collapsible Skin Customization */}
@@ -285,6 +343,7 @@ export function HomeScreen({ initialRoomCode, onCreateRoom, onJoinRoom }: HomeSc
                               type="button"
                               onClick={() => setAvatar(em)}
                               aria-label={`Skin ${em}`}
+                              aria-pressed={avatar === em}
                               className={`min-h-[44px] rounded-xl text-xl flex items-center justify-center transition-transform active:scale-90 ${
                                 avatar === em && !photoUrl
                                   ? 'bg-[#202540] ring-2 ring-[#FF6B57]'
@@ -306,6 +365,7 @@ export function HomeScreen({ initialRoomCode, onCreateRoom, onJoinRoom }: HomeSc
                               onClick={() => setColor(c.hex)}
                               title={c.label}
                               aria-label={`Couleur ${c.label}`}
+                              aria-pressed={color === c.hex}
                               className={`w-8 h-8 rounded-full transition-transform active:scale-90 ${
                                 color === c.hex
                                   ? 'ring-2 ring-white ring-offset-2 ring-offset-[#171B30] scale-110'
@@ -395,6 +455,8 @@ export function HomeScreen({ initialRoomCode, onCreateRoom, onJoinRoom }: HomeSc
                     placeholder="KLMN"
                     maxLength={4}
                     autoCapitalize="characters"
+                    autoComplete="off"
+                    spellCheck={false}
                     enterKeyHint="go"
                     className="flex-1 min-w-0 min-h-[52px] px-4 rounded-xl bg-[#0E101E] border border-[#2C3354] text-white placeholder-slate-600 font-mono text-xl font-bold tracking-[0.3em] text-center uppercase focus:outline-none focus:border-[#38BDF8]"
                   />

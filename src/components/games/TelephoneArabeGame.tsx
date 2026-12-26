@@ -18,6 +18,7 @@ import { TimerBar } from '../ui/TimerBar';
 import { StatusBanner } from '../ui/StatusBanner';
 import { PlayerAvatar } from '../ui/PlayerAvatar';
 import { PhaseBanner } from '../ui/PhaseBanner';
+import { GameActionDock } from '../ui/GameActionDock';
 
 function renderHighlightedDeviation(text: string, prevText?: string | null) {
   if (!prevText) return text;
@@ -169,8 +170,17 @@ export function TelephoneArabeGame({
 
   const currentRevealStory = game.stories[game.revealStoryIndex] || null;
 
+  const hasBottomDock =
+    isHost && ((game.phase === 'reveal' && Boolean(currentRevealStory)) || game.phase === 'round_result');
+
   return (
-    <div className="relative w-full max-w-2xl mx-auto px-3 sm:px-4 pt-3 pb-[calc(2.5rem+env(safe-area-inset-bottom))] space-y-4 sm:space-y-5">
+    <div
+      className={`relative w-full max-w-2xl mx-auto px-3 sm:px-4 pt-2.5 sm:pt-3 space-y-3 sm:space-y-4 ${
+        hasBottomDock
+          ? 'pb-[calc(5.25rem+env(safe-area-inset-bottom))]'
+          : 'pb-[calc(1.5rem+env(safe-area-inset-bottom))]'
+      }`}
+    >
       <PhaseBanner
         phaseKey={`arabe-${game.phase}-${game.turn}`}
         label={
@@ -405,21 +415,7 @@ export function TelephoneArabeGame({
               </div>
             </div>
 
-            {isHost ? (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={handleRevealNext}
-                className="min-h-[52px] w-full rounded-xl bg-[#A78BFA] hover:bg-[#B8A1FB] px-5 text-sm font-extrabold text-[#0E101E] flex items-center justify-center gap-2"
-              >
-                {game.revealSegmentCursor < game.totalTurns
-                  ? 'Révéler la suite'
-                  : game.revealStoryIndex < game.stories.length - 1
-                    ? 'Histoire suivante'
-                    : 'Passer au vote final'}
-                <ArrowRight className="h-4 w-4" />
-              </button>
-            ) : (
+            {!isHost && (
               <p className="text-center text-xs text-slate-400">
                 L’hôte dévoile les phrases au rythme de vos fous rires…
               </p>
@@ -451,6 +447,7 @@ export function TelephoneArabeGame({
                 <button
                   key={story.storyId}
                   type="button"
+                  aria-pressed={selected}
                   disabled={Boolean(game.myVoteStoryId) || busy}
                   onClick={() => handleVote(story.storyId)}
                   className={`w-full text-left rounded-2xl border-2 p-4 space-y-2.5 transition active:scale-[0.99] ${
@@ -570,20 +567,42 @@ export function TelephoneArabeGame({
               </button>
             </div>
 
-            {isHost ? (
-              <button
-                type="button"
-                onClick={onNextRound}
-                className="min-h-[52px] w-full rounded-2xl bg-[#A78BFA] hover:bg-[#B8A1FB] px-6 text-sm font-extrabold text-[#0E101E] flex items-center justify-center gap-2"
-              >
-                Voir le podium final
-                <ArrowRight className="h-4 w-4" />
-              </button>
-            ) : (
+            {!isHost && (
               <p className="text-center text-sm text-slate-400">En attente de l’hôte...</p>
             )}
           </div>
         </motion.div>
+      )}
+
+      {isHost && game.phase === 'reveal' && currentRevealStory && (
+        <GameActionDock maxWidth="2xl">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={handleRevealNext}
+            className="min-h-[48px] w-full rounded-xl bg-[#A78BFA] hover:bg-[#B8A1FB] px-5 text-sm sm:text-base font-extrabold text-[#0E101E] flex items-center justify-center gap-2 transition-colors"
+          >
+            {game.revealSegmentCursor < game.totalTurns
+              ? 'Révéler la suite'
+              : game.revealStoryIndex < game.stories.length - 1
+                ? 'Histoire suivante'
+                : 'Passer au vote final'}
+            <ArrowRight className="h-4 w-4" />
+          </button>
+        </GameActionDock>
+      )}
+
+      {isHost && game.phase === 'round_result' && (
+        <GameActionDock maxWidth="2xl">
+          <button
+            type="button"
+            onClick={onNextRound}
+            className="min-h-[48px] w-full rounded-xl bg-[#A78BFA] hover:bg-[#B8A1FB] px-6 text-sm sm:text-base font-extrabold text-[#0E101E] flex items-center justify-center gap-2 transition-colors"
+          >
+            Voir le podium final
+            <ArrowRight className="h-4 w-4" />
+          </button>
+        </GameActionDock>
       )}
     </div>
   );
